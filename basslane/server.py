@@ -1,0 +1,188 @@
+"""Local web server: song library API, a single background worker, and the static web app."""
+from __future__ import annotations
+
+import logging
+import queue
+import re
+import shutil
+import threading
+import time
+import uuid
+from contextlib import asynccontextmanager
+from pathlib import Path
+
+from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi.staticfiles import StaticFiles
+
+from . import DATA_DIR, WEB_DIR
+from . import pipeline
+
+log = logging.getLogger("basslane")
+ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
+AUDIO_EXTS = {".mp3", ".wav", ".flac", ".m4a", ".aac", ".ogg", ".opus", ".webm", ".mp4", ".mkv", ".wma", ".aiff", ".aif"}
+
+TAB_EXTS = {".gp3", ".gp4", ".gp5", ".gp", ".gpx"}
+
+# a job is a song id (full analysis) or ("tab", song id, track index or None)
+_jobs: "queue.Queue[str | tuple]" = queue.Queue()
+_current: dict[str, str | None] = {"id": None}
+
+
+def _worker() -> None:
+    while True:
+        job = _jobs.get()
+        song_id = job if isinstance(job, str) else job[1]
+        _current["id"] = song_id
+        try:
+            if pipeline.song_dir(song_id).exists():
+                if isinstance(job, str):
+                    pipeline.process(song_id)
+                else:
+                    pipeline.apply_tab(song_id, job[2])
+        finally:
+            _current["id"] = None
+            _jobs.task_done()
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    DATA_DIR.mkdir(parents=True, exist_ok=True)
+    threading.Thread(target=_worker, name="basslane-worker", daemon=True).start()
+    # resume anything a previous run left half-done
+    for meta in _all_meta():
+        if meta.get("status") in ("queued", "processing"):
+            pipeline.update_meta(meta["id"], status="queued", stage="Queued", progress=0)
+            _jobs.put(meta["id"])
+    yield
+
+
+app = FastAPI(title="BassLane", lifespan=lifespan)
+
+
+@app.middleware("http")
+async def revalidate_app_files(request, call_next):
+    """Make browsers re-check the page and scripts each load so an updated app is never stale.
+    Song audio under /media keeps normal caching."""
+    response = await call_next(request)
+    if not request.url.path.startswith("/media/"):
+        response.headers["Cache-Control"] = "no-cache"
+    return response
+
+
+def _check_id(song_id: str) -> Path:
+    if not ID_RE.match(song_id):
+        raise HTTPException(400, "bad song id")
+    d = pipeline.song_dir(song_id)
+    if not (d / "meta.json").exists():
+        raise HTTPException(404, "song not found")
+    return d
+
+
+def _all_meta() -> list[dict]:
+    out = []
+    if DATA_DIR.exists():
+        for d in DATA_DIR.iterdir():
+            if (d / "meta.json").exists():
+                try:
+                    out.append(pipeline.read_meta(d.name))
+                except (OSError, ValueError):
+                    continue
+    return sorted(out, key=lambda m: m.get("created", 0), reverse=True)
+
+
+@app.get("/api/songs")
+def list_songs() -> list[dict]:
+    return _all_meta()
+
+
+@app.get("/api/songs/{song_id}")
+def get_song(song_id: str) -> dict:
+    _check_id(song_id)
+    return pipeline.read_meta(song_id)
+
+
+@app.post("/api/songs")
+async def add_song(url: str | None = Form(None), file: UploadFile | None = File(None)) -> dict:
+    url = (url or "").strip()
+    if not url and (file is None or not file.filename):
+        raise HTTPException(400, "Paste a link or choose an audio file.")
+    if url and not re.match(r"^https?://", url, re.I):
+        raise HTTPException(400, "The link must start with http:// or https://")
+
+    song_id = f"{time.strftime('%Y%m%d-%H%M%S')}-{uuid.uuid4().hex[:6]}"
+    d = pipeline.song_dir(song_id)
+    d.mkdir(parents=True)
+    title = url
+    if file is not None and file.filename and not url:
+        ext = Path(file.filename).suffix.lower()
+        if ext not in AUDIO_EXTS:
+            shutil.rmtree(d, ignore_errors=True)
+            raise HTTPException(400, f"Unsupported file type {ext or '(none)'}.")
+        with open(d / f"source{ext}", "wb") as fh:
+            shutil.copyfileobj(file.file, fh)
+        title = Path(file.filename).stem
+
+    pipeline.write_meta(song_id, {
+        "id": song_id, "title": title, "artist": "", "sourceUrl": url or None,
+        "status": "queued", "stage": "Queued", "progress": 0, "error": None,
+        "created": time.time(), "updated": time.time(),
+    })
+    _jobs.put(song_id)
+    return pipeline.read_meta(song_id)
+
+
+@app.post("/api/songs/{song_id}/retry")
+def retry_song(song_id: str) -> dict:
+    _check_id(song_id)
+    if _current["id"] == song_id:
+        raise HTTPException(409, "This song is being processed right now.")
+    meta = pipeline.update_meta(song_id, status="queued", stage="Queued", progress=0, error=None)
+    _jobs.put(song_id)
+    return meta
+
+
+@app.post("/api/songs/{song_id}/tab")
+async def import_tab(song_id: str, file: UploadFile = File(...), track: int | None = Form(None)) -> dict:
+    d = _check_id(song_id)
+    meta = pipeline.read_meta(song_id)
+    if meta.get("status") != "done" or _current["id"] == song_id:
+        raise HTTPException(409, "Wait until the song has finished analysing, then import the tab.")
+    ext = Path(file.filename or "").suffix.lower()
+    if ext not in TAB_EXTS:
+        raise HTTPException(400, "Choose a Guitar Pro file (.gp5, .gp4 or .gp3).")
+    if ext in (".gp", ".gpx"):
+        raise HTTPException(400, f"{ext} files (Guitar Pro 6-8) aren't supported yet. Open the tab in "
+                                 "Guitar Pro, TuxGuitar or Songsterr and export it as .gp5.")
+    data = await file.read()
+    if len(data) > 20 * 1024 * 1024:
+        raise HTTPException(400, "That file is too big to be a tab.")
+    for old in d.glob("tab.*"):
+        old.unlink()
+    (d / f"tab{ext}").write_bytes(data)
+    out = pipeline.update_meta(song_id, status="queued", stage="Queued: lining up the tab", progress=0,
+                               tabError=None, tabFileName=file.filename, tabTrack=track)
+    _jobs.put(("tab", song_id, track))
+    return out
+
+
+@app.post("/api/songs/{song_id}/tab/remove")
+def remove_tab(song_id: str) -> dict:
+    _check_id(song_id)
+    if _current["id"] == song_id:
+        raise HTTPException(409, "This song is being processed right now.")
+    return pipeline.remove_tab(song_id)
+
+
+@app.delete("/api/songs/{song_id}")
+def delete_song(song_id: str) -> dict:
+    d = _check_id(song_id)
+    if _current["id"] == song_id:
+        raise HTTPException(409, "Wait until this song finishes processing, then delete it.")
+    shutil.rmtree(d)
+    return {"deleted": song_id}
+
+
+# Song audio and charts: /media/<id>/chart.json, /media/<id>/bass.wav ...
+DATA_DIR.mkdir(parents=True, exist_ok=True)
+app.mount("/media", StaticFiles(directory=DATA_DIR), name="media")
+app.mount("/", StaticFiles(directory=WEB_DIR, html=True), name="web")

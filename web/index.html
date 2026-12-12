@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>BassLane</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="#/">Bass<span>Lane</span></a>
+    <div id="songHeader" class="song-header" hidden>
+      <div class="song-title" id="songTitle"></div>
+      <div class="song-sub" id="songSub"></div>
+    </div>
+  </header>
+
+  <!-- ============ Library ============ -->
+  <main id="libraryView" class="view">
+    <section class="add-card" id="dropZone">
+      <h1>Learn a bass line from any song</h1>
+      <p class="muted">Paste a YouTube link or drop in an audio file. BassLane separates the bass, works out the notes and gives you a scrolling tab and fretboard to play along with.</p>
+      <form id="addForm" class="add-form">
+        <input id="urlInput" type="url" placeholder="https://www.youtube.com/watch?v=…" autocomplete="off">
+        <button type="submit" class="primary">Analyze</button>
+        <label class="file-btn">
+          <input id="fileInput" type="file" accept="audio/*,video/*,.mp3,.wav,.flac,.m4a,.ogg,.opus,.webm">
+          or choose a file
+        </label>
+      </form>
+      <p id="addError" class="error" hidden></p>
+      <p class="fine">Everything runs on this PC. The first song also downloads the separation model (about 300 MB).</p>
+    </section>
+
+    <section>
+      <h2>Your songs</h2>
+      <div id="songList" class="song-list"></div>
+      <p id="emptyList" class="muted" hidden>No songs yet.</p>
+    </section>
+  </main>
+
+  <!-- ============ Practice ============ -->
+  <main id="practiceView" class="view practice" hidden>
+    <div class="transport">
+      <button id="playBtn" class="primary round" title="Play / pause (Space)">▶</button>
+      <button id="backBtn" title="Back 5 s (←)">⟲ 5s</button>
+      <button id="fwdBtn" title="Forward 5 s (→)">5s ⟳</button>
+      <div class="clock" id="clock">0:00 / 0:00</div>
+
+      <label class="ctl">Speed
+        <select id="speedSel">
+          <option value="0.5">50%</option><option value="0.6">60%</option><option value="0.7">70%</option>
+          <option value="0.8">80%</option><option value="0.9">90%</option><option value="1" selected>100%</option>
+        </select>
+      </label>
+      <label class="ctl">Hear
+        <select id="audioSel">
+          <option value="mix">Full song</option>
+          <option value="backing">Band, no bass</option>
+          <option value="bass">Bass only</option>
+        </select>
+      </label>
+      <label class="ctl">Volume <input id="volume" type="range" min="0" max="1" step="0.01" value="0.9"></label>
+
+      <div class="loop-ctl">
+        <button id="loopA" title="Loop start at playhead ([)">A</button>
+        <button id="loopB" title="Loop end at playhead (])">B</button>
+        <button id="loopToggle" title="Loop on/off (L)">Loop</button>
+      </div>
+
+      <details class="more">
+        <summary>Display</summary>
+        <label class="ctl">Zoom <input id="zoom" type="range" min="80" max="500" step="10" value="220"></label>
+        <label class="ctl">Sync <input id="offset" type="range" min="-300" max="300" step="5" value="0"> <span id="offsetVal">0 ms</span></label>
+        <label class="ctl"><input id="showNames" type="checkbox"> Note names</label>
+      </details>
+    </div>
+
+    <div class="input-bar">
+      <label class="ctl">Bass input
+        <select id="inputSel"><option value="">Default input</option></select>
+      </label>
+      <button id="connectBtn">Connect bass</button>
+      <label class="ctl" title="Plays your bass through the PC. Adds some delay; use wired headphones."><input id="monitorChk" type="checkbox"> Hear my bass</label>
+      <div class="meter" title="Input level"><div id="meterFill"></div></div>
+      <div class="tuner" id="tuner"></div>
+      <div class="score" id="score"></div>
+      <button id="resetScore" hidden>Reset score</button>
+    </div>
+
+    <div class="stage">
+      <canvas id="tabCanvas" class="tab-canvas"></canvas>
+      <div class="now-note" id="nowNote"></div>
+      <canvas id="fretCanvas" class="fret-canvas"></canvas>
+      <canvas id="timeline" class="timeline" title="Click to jump. Shift-drag to set a loop."></canvas>
+    </div>
+    <p class="fine keys">Space play/pause · ← → seek · [ ] loop points · L loop · Shift-drag on the timeline to loop a section</p>
+    <audio id="audio" preload="auto"></audio>
+  </main>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>
