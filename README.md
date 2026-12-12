@@ -87,3 +87,8 @@ data/songs/<id>/ source audio, mix/bass/backing wav, chart.json, meta.json (git-
 - **Phase 4 — optional desktop app** for lower monitoring latency (WASAPI exclusive / ASIO).
 
 YouTube's terms don't allow downloading, so keep this as a personal tool on your own machine.
+
+## License
+
+MIT — see [LICENSE](LICENSE). The libraries BassLane uses (Demucs, librosa, yt-dlp, PyGuitarPro,
+PyTorch and others) keep their own licenses.

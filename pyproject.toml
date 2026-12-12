@@ -2,6 +2,7 @@
 name = "basslane"
 version = "0.1.0"
 description = "Turn a song into a playable bass chart: stem separation, transcription, tab and a practice page."
+license = "MIT"
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "fastapi>=0.115",
