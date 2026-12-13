@@ -1,0 +1,49 @@
+<main class="view">
+  <section
+    class="add-card"
+    [class.drag]="dragging()"
+    (dragover)="onDragOver($event)"
+    (dragleave)="dragging.set(false)"
+    (drop)="onDrop($event)"
+  >
+    <h1>Learn a bass line from any song</h1>
+    <p class="muted">
+      Paste a YouTube link or drop in an audio or video file. BassLane separates the bass, works out the notes and gives
+      you a scrolling tab, a fretboard and the video to play along with.
+    </p>
+    <form class="add-form" (submit)="submitUrl($event)">
+      <input
+        type="url"
+        placeholder="https://www.youtube.com/watch?v=…"
+        autocomplete="off"
+        [value]="url()"
+        (input)="url.set($any($event.target).value)"
+      />
+      <button type="submit" class="primary">Analyze</button>
+      <label class="file-btn">
+        <input
+          type="file"
+          accept="audio/*,video/*,.mp3,.wav,.flac,.m4a,.ogg,.opus,.webm,.mkv,.mov"
+          (change)="chooseFile($event)"
+        />
+        or choose a file
+      </label>
+    </form>
+    @if (error()) {
+      <p class="error">{{ error() }}</p>
+    }
+    <p class="fine">Everything runs on this PC. The first song also downloads the separation model (about 300 MB).</p>
+  </section>
+
+  <section>
+    <h2>Your songs</h2>
+    <div class="song-list">
+      @for (song of songs(); track song.id) {
+        <app-song-card [song]="song" (changed)="refresh()" />
+      }
+    </div>
+    @if (loaded() && songs().length === 0) {
+      <p class="muted">No songs yet.</p>
+    }
+  </section>
+</main>

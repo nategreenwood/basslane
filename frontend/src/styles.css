@@ -118,3 +118,11 @@ canvas { display: block; width: 100%; border-radius: 12px; background: var(--pan
 .song .tab-row a:hover, .link-btn:hover { text-decoration: underline; }
 button.link-btn { background: none; border: 0; padding: 0; font-size: 13px; }
 .chart-src.tab { color: var(--accent); }
+
+/* links styled as buttons (Practice on song cards) */
+a.button {
+  display: inline-block; text-decoration: none; background: var(--panel-2); border: 1px solid var(--line);
+  border-radius: 8px; padding: 7px 12px; color: var(--text);
+}
+a.button.primary { background: var(--accent); color: var(--accent-ink); border-color: transparent; font-weight: 600; }
+app-practice { display: block; }

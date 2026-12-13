@@ -19,7 +19,12 @@ from . import pipeline
 
 log = logging.getLogger("basslane")
 ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
-AUDIO_EXTS = {".mp3", ".wav", ".flac", ".m4a", ".aac", ".ogg", ".opus", ".webm", ".mp4", ".mkv", ".wma", ".aiff", ".aif"}
+AUDIO_EXTS = {".mp3", ".wav", ".flac", ".m4a", ".aac", ".ogg", ".opus", ".webm", ".mp4", ".mkv", ".mov",
+              ".wma", ".aiff", ".aif"}
+VIDEO_EXTS = {".mp4", ".webm", ".mkv", ".mov"}  # uploads the browser may be able to show as video
+YOUTUBE_RE = re.compile(
+    r"^https?://(?:www\.|m\.|music\.)?(?:youtube\.com/(?:watch\?(?:.*&)?v=|shorts/|embed/|live/)|youtu\.be/)"
+    r"([A-Za-z0-9_-]{11})")
 
 TAB_EXTS = {".gp3", ".gp4", ".gp5", ".gp", ".gpx"}
 
@@ -90,15 +95,32 @@ def _all_meta() -> list[dict]:
     return sorted(out, key=lambda m: m.get("created", 0), reverse=True)
 
 
+def video_source(meta: dict) -> dict | None:
+    """What the practice page can show as the song's picture: the YouTube video it came from
+    (played in YouTube's own embedded player) or an uploaded video file."""
+    m = YOUTUBE_RE.match(meta.get("sourceUrl") or "")
+    if m:
+        return {"kind": "youtube", "id": m.group(1)}
+    if not meta.get("sourceUrl"):
+        src = pipeline.find_source(pipeline.song_dir(meta["id"]))
+        if src is not None and src.suffix.lower() in VIDEO_EXTS:
+            return {"kind": "file", "url": f"/media/{meta['id']}/{src.name}"}
+    return None
+
+
+def _public(meta: dict) -> dict:
+    return {**meta, "video": video_source(meta)}
+
+
 @app.get("/api/songs")
 def list_songs() -> list[dict]:
-    return _all_meta()
+    return [_public(m) for m in _all_meta()]
 
 
 @app.get("/api/songs/{song_id}")
 def get_song(song_id: str) -> dict:
     _check_id(song_id)
-    return pipeline.read_meta(song_id)
+    return _public(pipeline.read_meta(song_id))
 
 
 @app.post("/api/songs")
@@ -185,4 +207,5 @@ def delete_song(song_id: str) -> dict:
 # Song audio and charts: /media/<id>/chart.json, /media/<id>/bass.wav ...
 DATA_DIR.mkdir(parents=True, exist_ok=True)
 app.mount("/media", StaticFiles(directory=DATA_DIR), name="media")
-app.mount("/", StaticFiles(directory=WEB_DIR, html=True), name="web")
+# the built Angular app (python -m basslane builds it first when needed)
+app.mount("/", StaticFiles(directory=WEB_DIR, html=True, check_dir=False), name="web")
