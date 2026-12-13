@@ -1,6 +1,23 @@
 """Quick checks of the plain-text tab parser: `uv run python -m tests.check_text_tab`"""
 from basslane.asciitab import TextTabError, parse_text_tab, tuning_from_names
+from unittest import mock
+
+from basslane import tablink
 from basslane.tablink import _bigbasstabs
+
+# a guitarprotabs.org song page, cut down: structured data for the versions, a row per version
+GPT_PAGE = """<script type="application/ld+json">{"@graph": [
+ {"@type": "MusicComposition", "name": "Some Song"},
+ {"@type": "CollectionPage", "mainEntity": {"itemListElement": [
+  {"name": "Some Song", "url": "https://guitarprotabs.org/tabs/band/some-song-1",
+   "description": "GP3 file with 2 guitar tracks. Standard"},
+  {"name": "Some Song (2)", "url": "https://guitarprotabs.org/tabs/band/some-song-2-2",
+   "description": "GP5 file with 1 bass track. Bass: E1 A1 D2 G2."},
+  {"name": "Some Song (3)", "url": "https://guitarprotabs.org/tabs/band/some-song-3-3",
+   "description": "GPX file with 1 bass track."}]}}]}</script>
+<a href="https://guitarprotabs.org/tabs/band/some-song-1"><span>Some Song</span><span>Band</span><span>.GP3</span><span>v3</span><span>12,345</span></a>
+<a href="https://guitarprotabs.org/tabs/band/some-song-2-2"><span>Some Song (2)</span><span>Band</span><span>.GP5</span><span>v5</span><span>678</span></a>
+<a href="https://guitarprotabs.org/tabs/band/some-song-3-3"><span>Some Song (3)</span><span>Band</span><span>.GPX</span><span>v6</span><span>9</span></a>"""
 
 # BigBassTabs' markup: <br> line breaks and an &mdash; for every dash
 BBT_PAGE = """<h1 class="bigtitle"><span class="glyphicon"></span>
@@ -57,6 +74,11 @@ def main() -> None:
     # string names running straight into the dashes, with no bar line after them
     bare = parse_text_tab("G---------|\nD---------|\nA---3-----|\nE-0---5---|")
     assert [(n["string"], n["fret"]) for n in bare["notes"]] == [(0, 0), (1, 3), (0, 5)], bare["notes"]
+    with mock.patch.object(tablink, "_get", return_value=GPT_PAGE):
+        gpt = tablink.guitarprotabs_versions("https://guitarprotabs.org/songs/band/some-song")
+    assert (gpt["title"], gpt["artist"]) == ("Some Song", "Band"), gpt
+    assert [(v["format"], v["bass"], v["downloads"]) for v in gpt["versions"]] == [
+        (".gp3", False, 12345), (".gp5", True, 678), (".gpx", True, 9)], gpt["versions"]
     print("text tab parser: all checks passed")
 
 

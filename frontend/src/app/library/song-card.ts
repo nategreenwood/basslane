@@ -1,7 +1,7 @@
 import { Component, computed, inject, input, output, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Api } from '../api.service';
-import { bigBassTabsUrl, duration, songsterrUrl, ultimateGuitarUrl } from '../format';
+import { bigBassTabsUrl, duration, guitarProTabsUrl } from '../format';
 import { ChartSource, Song } from '../models';
 
 const pct = (x: number | null | undefined) => (x == null ? '–' : `${Math.round(x * 100)}%`);
@@ -60,6 +60,24 @@ const pct = (x: number | null | undefined) => (x == null ? '–' : `${Math.round
                 }
               </div>
             }
+            @if (s.tabVersions && s.tabVersions.length > 1) {
+              <div class="versions">
+                Tried {{ s.tabVersions.length }} versions and kept the one that fits this recording best:
+                <ul>
+                  @for (v of s.tabVersions; track v.url) {
+                    <li [class.kept]="v.url === s.tabUrl">
+                      <a [href]="v.url" target="_blank" rel="noopener">{{ v.name }}</a>
+                      @if (v.agree != null) {
+                        {{ pct(v.agree) }} match
+                      } @else {
+                        <span class="fine">couldn't be read</span>
+                      }
+                      <span class="fine">· {{ v.downloads.toLocaleString() }} downloads</span>
+                    </li>
+                  }
+                </ul>
+              </div>
+            }
             <div class="tab-actions">
               @if (s.tabUrl) {
                 <a [href]="s.tabUrl" target="_blank" rel="noopener">Open the tab page</a>
@@ -71,8 +89,7 @@ const pct = (x: number | null | undefined) => (x == null ? '–' : `${Math.round
 
         <div class="tab-row">
           <span>{{ s.hasTab ? 'Replace tab:' : 'Find tab:' }}</span>
-          <a [href]="songsterr()" target="_blank" rel="noopener">Songsterr</a>
-          <a [href]="ultimateGuitar()" target="_blank" rel="noopener">Ultimate Guitar</a>
+          <a [href]="guitarProTabs()" target="_blank" rel="noopener" title="Guitar Pro files: copy the song page's address into 'Tab from a link'">GuitarProTabs</a>
           <a [href]="bigBassTabs()" target="_blank" rel="noopener" title="Free text bass tabs: copy a tab page's address into 'Tab from a link'">BigBassTabs</a>
           <button class="link-btn" [class.active]="linkOpen()" (click)="linkOpen.set(!linkOpen())">Tab from a link</button>
           <label class="link-btn" title="Guitar Pro file (.gp5, .gp4, .gp3)"
@@ -85,7 +102,7 @@ const pct = (x: number | null | undefined) => (x == null ? '–' : `${Math.round
           <form class="tab-link" (submit)="submitLink($event)">
             <input
               type="url"
-              placeholder="https://www.bigbasstabs.com/… or https://tabs.ultimate-guitar.com/…"
+              placeholder="https://guitarprotabs.org/songs/… or https://www.bigbasstabs.com/…"
               [value]="linkUrl()"
               (input)="linkUrl.set($any($event.target).value)"
             />
@@ -102,8 +119,10 @@ const pct = (x: number | null | undefined) => (x == null ? '–' : `${Math.round
             <button [disabled]="!pasted().trim()" (click)="submitText()">Use pasted tab</button>
           </details>
           <p class="fine">
-            A text bass tab from a public page (BigBassTabs song pages, Ultimate Guitar "Bass Tabs" versions and most
-            sites that show the tab as plain text). BassLane reads the page once, lines the tab up with this recording and keeps the auto chart too.
+            A GuitarProTabs song page: BassLane downloads the most popular versions that have a bass track (up to
+            4), lines each up with this recording and keeps the best fit. Or a text bass tab from a public page
+            (BigBassTabs, Ultimate Guitar "Bass Tabs" and most sites that show the tab as plain text). The auto chart is
+            kept too.
           </p>
         }
       }
@@ -121,8 +140,7 @@ export class SongCard {
   protected readonly pasted = signal('');
 
   protected readonly busy = computed(() => ['queued', 'processing'].includes(this.song().status));
-  protected readonly songsterr = computed(() => songsterrUrl(this.song()));
-  protected readonly ultimateGuitar = computed(() => ultimateGuitarUrl(this.song()));
+  protected readonly guitarProTabs = computed(() => guitarProTabsUrl(this.song()));
   protected readonly bigBassTabs = computed(() => bigBassTabsUrl(this.song()));
 
   protected readonly meta = computed(() => {

@@ -37,13 +37,10 @@ export function songName(song: Pick<Song, 'title'>): string {
   return cleanTitle(parts.length > 1 ? parts.slice(1).join(' ') : parts[0]);
 }
 
-export const songsterrUrl = (song: Song): string =>
-  `https://www.songsterr.com/?pattern=${encodeURIComponent(searchTerms(song))}`;
-
 // BigBassTabs' search matches song names only ("Tool Schism" finds nothing, "Schism" lists every version)
 export const bigBassTabsUrl = (song: Song): string =>
   `https://www.bigbasstabs.com/search.html?search=${encodeURIComponent(songName(song))}&type=songs`;
 
-// type 500 = Guitar Pro files on Ultimate Guitar
-export const ultimateGuitarUrl = (song: Song): string =>
-  `https://www.ultimate-guitar.com/search.php?search_type=title&type=500&value=${encodeURIComponent(searchTerms(song))}`;
+/** guitarprotabs.org: Guitar Pro files, several versions per song; paste a song page into "Tab from a link". */
+export const guitarProTabsUrl = (song: Song): string =>
+  `https://guitarprotabs.org/search?q=${encodeURIComponent(searchTerms(song))}`;

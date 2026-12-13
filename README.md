@@ -56,11 +56,16 @@ Some videos can't be embedded; the window then links to YouTube instead.
 
 ## Use a real tab instead of the automatic one
 
-Each analysed song card has **Find tab** links (Songsterr, Ultimate Guitar and BigBassTabs searches;
-BigBassTabs is free and has plain-text bass tabs, often several versions per song) and two ways to
-bring a tab in:
+Each analysed song card has **Find tab** links (GuitarProTabs, Guitar Pro files with several versions
+per song; and BigBassTabs, free plain-text bass tabs) and two ways to bring a tab in:
 
-- **Tab from a link**: paste the address of a public text bass tab (a BigBassTabs song page, an
+- **Tab from a link** with a GuitarProTabs song page (`guitarprotabs.org/songs/artist/song`): BassLane
+  reads the list of versions, downloads the most popular ones that have a bass track in a format it
+  reads (.gp3/.gp4/.gp5; up to 4, one at a time), lines each up with the recording and keeps the
+  one whose notes match the recording best. The card lists every version tried and how well it fit
+  (on Schism the most downloaded version wasn't the best fit). A link to one version
+  (`guitarprotabs.org/tabs/...`) imports just that file.
+- **Tab from a link** with a text tab: paste the address of a public text bass tab (a BigBassTabs song page, an
   Ultimate Guitar "Bass Tabs" version, or any page showing the tab as plain text), or paste the tab
   text itself. String lines may be written `G|--5--`, `G:--5--` or `G--5--`, with plain or long
   dashes. BassLane reads
@@ -115,7 +120,8 @@ basslane/
   tab.py         notes -> string/fret, standard / drop D choice
   gptab.py       Guitar Pro file -> bass notes on a nominal timeline (repeats unrolled)
   asciitab.py    text tab -> the same (repeat marks, timestamps, tuning from the string labels)
-  tablink.py     read a text tab from a web page (Ultimate Guitar, BigBassTabs or any <pre> tab)
+  tablink.py     read a tab from a link: text tabs (Ultimate Guitar, BigBassTabs, any <pre> tab)
+                 and GuitarProTabs version lists + Guitar Pro downloads
   align.py       tab timeline -> recording (chroma DTW, per-section for timestamped text tabs,
                  pluck snapping)
   compare.py     auto chart vs. tab, and each chart vs. the recording

@@ -2,6 +2,9 @@
 
 Ultimate Guitar pages carry the tab in a JSON blob; BigBassTabs in a <pre class="song"> with <br> line
 breaks and &mdash; for every dash; other sites usually put text tabs in <pre> blocks.
+
+guitarprotabs.org serves Guitar Pro files instead: a song page lists its versions (structured data plus a
+download count per row) and each version page has a plain ".../download" link to the file.
 """
 from __future__ import annotations
 
@@ -21,11 +24,16 @@ class TabLinkError(ValueError):
 
 
 def _get(url: str) -> str:
-    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept": "text/html,*/*"})
+    data, headers = _get_bytes(url, "text/html,*/*")
+    return data.decode(headers.get_content_charset() or "utf-8", "replace")
+
+
+def _get_bytes(url: str, accept: str = "*/*"):
+    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept": accept})
     try:
         with urllib.request.urlopen(req, timeout=20) as resp:
             data = resp.read(MAX_BYTES + 1)
-            charset = resp.headers.get_content_charset() or "utf-8"
+            headers = resp.headers
     except urllib.error.HTTPError as e:
         if e.code in (401, 403, 429):
             raise TabLinkError(f"The site refused the request ({e.code}). Open the page, copy the tab "
@@ -35,7 +43,7 @@ def _get(url: str) -> str:
         raise TabLinkError(f"The page couldn't be loaded: {getattr(e, 'reason', e)}") from e
     if len(data) > MAX_BYTES:
         raise TabLinkError("That page is too large to be a tab.")
-    return data.decode(charset, "replace")
+    return data, headers
 
 
 def _ultimate_guitar(page: str) -> dict:
@@ -105,3 +113,93 @@ def fetch_tab(url: str) -> dict:
     if host == "bigbasstabs.com" or host.endswith(".bigbasstabs.com"):
         return _bigbasstabs(page)
     return _generic(page, host.removeprefix("www."))
+
+
+# ---------- guitarprotabs.org: Guitar Pro files ----------
+
+GP_SITE = "GuitarProTabs"
+GP_EXTS = (".gp3", ".gp4", ".gp5")   # what pyguitarpro reads; .gp / .gpx (Guitar Pro 6-8) aren't
+_GPT_TAB = re.compile(r"^/tabs/[^/]+/[^/]+$")
+_GPT_SONG = re.compile(r"^/songs/[^/]+/[^/]+$")
+
+
+def is_guitarprotabs(url: str) -> bool:
+    host = (urlparse(url).hostname or "").lower()
+    return host == "guitarprotabs.org" or host.endswith(".guitarprotabs.org")
+
+
+def _ld_items(page: str) -> list[dict]:
+    items: list[dict] = []
+    for block in re.findall(r'<script type="application/ld\+json">(.*?)</script>', page, flags=re.S):
+        try:
+            data = json.loads(block)
+        except ValueError:
+            continue
+        items.extend(data.get("@graph", [data]) if isinstance(data, dict) else data)
+    return items
+
+
+def _text(fragment: str) -> str:
+    return " ".join(html.unescape(re.sub(r"<[^>]+>", " ", fragment)).split())
+
+
+def guitarprotabs_versions(url: str) -> dict:
+    """{title, artist, versions: [{name, url, format, downloads, bass, description}]} for a song page
+    (every version) or a version page (just that one). `bass` says whether the listing names a bass
+    track; `format` is the file extension the site reports (".gp3", ".gp5", ".gp" ...)."""
+    path = urlparse(url).path.rstrip("/")
+    if path.endswith("/download"):
+        path = path[: -len("/download")]
+    page_url = f"https://guitarprotabs.org{path}"
+    if _GPT_TAB.match(path):
+        page = _get(page_url)
+        work = next((i for i in _ld_items(page) if i.get("encodingFormat")), None)
+        if not work:
+            raise TabLinkError("Couldn't read this GuitarProTabs page.")
+        fmt = "." + work["encodingFormat"].rsplit("-", 1)[-1].lower()       # application/x-gp4 -> .gp4
+        about = [a.get("name", "") for a in work.get("about", []) if isinstance(a, dict)]
+        title = re.sub(r"\s+Guitar Pro tab.*$", "", work.get("name", ""))   # "Schism by Tool Guitar Pro tab (GP4)"
+        song, _, artist = title.partition(" by ")
+        return {"title": song, "artist": artist, "versions": [{
+            "name": song, "url": page_url, "format": fmt, "bass": "Bass" in about, "description": "",
+            "downloads": int((work.get("interactionStatistic") or {}).get("userInteractionCount") or 0)}]}
+    if not _GPT_SONG.match(path):
+        raise TabLinkError("Use a GuitarProTabs song page (guitarprotabs.org/songs/artist/song) or one "
+                           "of its versions (guitarprotabs.org/tabs/...).")
+    page = _get(page_url)
+    items = _ld_items(page)
+    song = next((i.get("name", "") for i in items if i.get("@type") == "MusicComposition"), "")
+    listing = next((i for i in items if i.get("@type") == "CollectionPage"), {})
+    entries = ((listing.get("mainEntity") or {}).get("itemListElement")) or []
+    versions, artist = [], ""
+    for e in entries:
+        vurl, desc = e.get("url", ""), e.get("description", "")
+        m = re.search(r'<a\b[^>]*href="' + re.escape(vurl) + r'"[^>]*>(.*?)</a>', page, flags=re.S)
+        row = _text(m.group(1)) if m else ""
+        counts = re.findall(r"\b\d{1,3}(?:,\d{3})+\b|\b\d+\b", row)
+        fm = re.match(r"\s*(GPX|GP\d?)\b", desc, flags=re.I)
+        if not artist and row:
+            parts = row.split(e.get("name", ""), 1)
+            artist = parts[1].split()[0] if len(parts) > 1 and parts[1].split() else ""
+        versions.append({
+            "name": e.get("name", ""), "url": vurl, "description": desc,
+            "format": "." + fm.group(1).lower() if fm else "",
+            "bass": bool(re.search(r"\bbass\b", desc, flags=re.I)),
+            "downloads": int(counts[-1].replace(",", "")) if counts else 0,
+        })
+    if not versions:
+        raise TabLinkError("No Guitar Pro versions are listed on this page.")
+    return {"title": song, "artist": artist, "versions": versions}
+
+
+def download_guitarprotabs(version_url: str) -> tuple[bytes, str]:
+    """The Guitar Pro file behind a version page, and its extension."""
+    data, headers = _get_bytes(version_url.rstrip("/") + "/download", "application/octet-stream,*/*")
+    m = re.search(r'filename="?([^";]+)"?', headers.get("Content-Disposition", ""))
+    ext = ("." + m.group(1).rsplit(".", 1)[-1].lower()) if m and "." in m.group(1) else ""
+    if ext not in GP_EXTS:
+        raise TabLinkError(f"That version is a {ext or 'unknown'} file, which BassLane can't read yet "
+                           "(it reads .gp3, .gp4 and .gp5).")
+    if data[:1] == b"<":
+        raise TabLinkError("The site sent a web page instead of the Guitar Pro file.")
+    return data, ext

@@ -28,6 +28,8 @@ export interface Song {
   hasTab?: boolean;
   tabKind?: 'gp' | 'text' | null;
   tabLabel?: string | null;
+  /** Guitar Pro versions tried from a guitarprotabs.org song page, with how well each fit */
+  tabVersions?: TabVersion[] | null;
   tabUrl?: string | null;
   tabOffset?: number | null;
   compare?: ChartComparison | null;
@@ -84,4 +86,15 @@ export interface Chart {
   beatsPerBar?: number;
   tuning: Tuning;
   audio: Record<AudioKind, string>;
+}
+
+export interface TabVersion {
+  name: string;
+  url: string;
+  downloads: number;
+  format: string;
+  /** share of its notes that match the recording; absent when the file couldn't be read */
+  agree?: number;
+  track?: string;
+  error?: string;
 }

@@ -218,10 +218,79 @@ def save_text_tab(song_id: str, text: str, source: dict | None = None) -> None:
                                      encoding="utf-8")
 
 
+GP_TRIES = 4   # Guitar Pro versions to download and score when a song page lists several
+
+
+def fetch_gp_link(song_id: str, url: str) -> None:
+    """Worker job for a guitarprotabs.org link. A version link imports that file. A song link lists
+    several versions; the site's download counts don't say which fits *this* recording (on Schism the
+    most downloaded scored 50%, a less popular one 55%), so download the most popular few that have a
+    bass track, line each up with the bass stem, and keep the one whose notes match the recording best."""
+    from .align import align_tab
+    from .compare import audio_agreement
+    from .gptab import read_tab
+    from .tablink import GP_EXTS, GP_SITE, TabLinkError, download_guitarprotabs, guitarprotabs_versions
+
+    d = song_dir(song_id)
+    try:
+        update_meta(song_id, status="processing", stage="Reading the tab page", progress=0.05, tabError=None)
+        info = guitarprotabs_versions(url)
+        versions = info["versions"]
+        usable = [v for v in versions if v["format"] in GP_EXTS and (v["bass"] or len(versions) == 1)]
+        if not usable:
+            kinds = ", ".join(sorted({v["format"] or "?" for v in versions}))
+            raise TabLinkError(f"None of the versions on that page has a bass track in a format BassLane reads "
+                               f"(.gp3, .gp4, .gp5); they are {kinds}.")
+        usable.sort(key=lambda v: -v["downloads"])
+        usable = usable[:GP_TRIES]
+        auto = _auto_chart(d)
+        tried, best = [], None
+        for i, v in enumerate(usable):
+            label = f"version {i + 1} of {len(usable)}" if len(usable) > 1 else "the tab"
+            update_meta(song_id, stage=f"Trying {label}: {v['name']}", progress=0.1 + 0.7 * i / len(usable))
+            entry = {"name": v["name"], "url": v["url"], "downloads": v["downloads"], "format": v["format"]}
+            try:
+                if i:
+                    time.sleep(1.0)   # one file at a time, gently
+                data, ext = download_guitarprotabs(v["url"])
+                trial = d / f"_trial{ext}"
+                trial.write_bytes(data)
+                try:
+                    tab = read_tab(trial, None)
+                    aligned = align_tab(tab, d / "bass.wav", auto["duration"])
+                finally:
+                    trial.unlink(missing_ok=True)
+                entry["agree"] = audio_agreement(aligned["notes"], d / "bass.wav")
+                entry["track"] = tab["track"]["name"]
+                if best is None or entry["agree"] > best[0]["agree"]:
+                    best = (entry, data, ext)
+            except Exception as exc:   # one broken file shouldn't stop the others
+                log.warning("song %s: GP version %s failed: %s", song_id, v["url"], exc)
+                entry["error"] = str(exc)[:200]
+            tried.append(entry)
+        if best is None:
+            raise TabLinkError("None of the versions could be read: " + "; ".join(t.get("error", "") for t in tried))
+        entry, data, ext = best
+        _clear_tab_files(d)
+        (d / f"tab{ext}").write_bytes(data)
+        (d / "tab_link.json").write_text(json.dumps({
+            "site": GP_SITE, "url": entry["url"], "songUrl": url, "title": info["title"],
+            "artist": info["artist"], "kind": entry["name"], "tried": tried,
+        }), encoding="utf-8")
+    except Exception as exc:
+        log.error("song %s GP link failed:\n%s", song_id, traceback.format_exc())
+        update_meta(song_id, status="done", stage="Ready", progress=1.0, tabError=str(exc)[:600])
+        return
+    apply_tab(song_id)
+
+
 def fetch_tab_link(song_id: str, url: str) -> None:
     """Worker job: read the tab from a web page, then line it up like any imported tab."""
-    from .tablink import fetch_tab
+    from .tablink import fetch_tab, is_guitarprotabs
 
+    if is_guitarprotabs(url):
+        fetch_gp_link(song_id, url)
+        return
     try:
         update_meta(song_id, status="processing", stage="Reading the tab page", progress=0.1)
         found = fetch_tab(url)
@@ -260,7 +329,9 @@ def apply_tab(song_id: str, track_index: int | None = None) -> None:
         else:
             from .gptab import read_tab
 
-            link = {}
+            # a file from a link (guitarprotabs.org) says where it came from; an uploaded file doesn't
+            link = json.loads((d / "tab_link.json").read_text(encoding="utf-8")) \
+                if (d / "tab_link.json").exists() else {}
             tab = read_tab(tab_path, track_index)
         update_meta(song_id, stage="Lining the tab up with the recording", progress=0.5)
         if text_tab:
@@ -289,6 +360,10 @@ def apply_tab(song_id: str, track_index: int | None = None) -> None:
         if text_tab:
             label = " · ".join(x for x in (link.get("site"), " - ".join(
                 y for y in (link.get("artist"), link.get("title")) if y), link.get("kind")) if x) or "Pasted tab"
+        elif link.get("site"):
+            label = " · ".join(x for x in (link["site"], " - ".join(
+                y for y in (link.get("artist"), link.get("kind") or link.get("title")) if y),
+                tab["track"]["name"]) if x)
         else:
             label = tab["track"]["name"] or "Guitar Pro file"
         update_meta(
@@ -298,6 +373,7 @@ def apply_tab(song_id: str, track_index: int | None = None) -> None:
             tabTrackName=None if text_tab else tab["track"]["name"],
             tabTracks=None if text_tab else tab["track"]["tracks"],
             tabMatch=stats["snapped"], tabShift=stats["shift"], tabOffset=stats.get("timestampOffset"),
+            tabVersions=link.get("tried"),
             noteCount=len(aligned["notes"]), tempo=round(chart["tempo"], 1),
             compare=summary(compare_charts(chart["notes"], auto["notes"], ref_heard=[bool(h) for h in heard])),
             agreeTab=round(sum(1 for h in heard if h) / max(1, sum(1 for h in heard if h is not None)), 3),
@@ -338,7 +414,7 @@ def remove_tab(song_id: str) -> dict:
     d = song_dir(song_id)
     _clear_tab_files(d)
     cleared = dict(tabError=None, tabTrackName=None, tabMatch=None, tabShift=None, tabKind=None, tabLabel=None,
-                   tabUrl=None, tabOffset=None, compare=None, agreeTab=None, agreeAuto=None)
+                   tabUrl=None, tabOffset=None, tabVersions=None, compare=None, agreeTab=None, agreeAuto=None)
     if (d / "chart_auto.json").exists() or (d / "chart.json").exists():
         update_meta(song_id, **cleared)
         return set_chart(song_id, "audio")

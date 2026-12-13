@@ -151,3 +151,8 @@ button:disabled { opacity: .5; cursor: default; }
 
 /* practice: chart switch and comparison overlay */
 .compare-note { color: var(--muted); font-size: 13px; }
+
+.tab-box .versions { font-size: 12px; color: var(--muted, #9aa4b2); margin-top: 6px; }
+.tab-box .versions ul { margin: 4px 0 0; padding-left: 18px; }
+.tab-box .versions li.kept { color: var(--text, #e7ebf0); font-weight: 600; }
+.tab-box .versions li.kept::after { content: " ← in use"; color: var(--accent, #2dd4bf); font-weight: 600; }
