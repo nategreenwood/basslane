@@ -56,6 +56,10 @@ Some videos can't be embedded; the window then links to YouTube instead.
 
 ## Use a real tab instead of the automatic one
 
+If you already have a Guitar Pro tab, add it with the song: pick it with **+ Add a Guitar Pro tab**
+(or drop it on the box with the song) before pressing Analyze, and it is lined up with the recording
+as soon as the song has been analysed.
+
 Each analysed song card has **Find tab** links (GuitarProTabs, Guitar Pro files with several versions
 per song; and BigBassTabs, free plain-text bass tabs) and two ways to bring a tab in:
 
@@ -73,6 +77,9 @@ per song; and BigBassTabs, free plain-text bass tabs) and two ways to bring a ta
   keep them for your own practice.
 - **Guitar Pro file** (`.gp5`, `.gp4`, `.gp3`; export `.gp`/`.gpx` as `.gp5` from Guitar Pro,
   TuxGuitar or Songsterr first). BassLane picks the bass track and unrolls the repeats.
+  Guitar Pro tabs are lined up twice, with two ways of weighing tempo changes in the warping, and the
+  placement whose notes match the recording best is kept: on a very repetitive song (Kashmir) one
+  squeezed the tab to the wrong tempo, on another (Schism) the other drifted into a quiet intro.
 
 Either way the tab is lined up with the recording: pitch-class features of the separated bass vs.
 the tab, matched by dynamic time warping (copes with a different tempo, an intro the tab skips, and

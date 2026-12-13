@@ -13,7 +13,7 @@ from pathlib import Path
 import numpy as np
 import soundfile as sf
 
-from basslane.align import align_tab
+from basslane.align import align_tab_best
 from basslane.gptab import read_tab
 from tests.synth_song import SR, bass_line, render
 from tests.synth_tab import write_riff_tab
@@ -26,7 +26,7 @@ def run_case(tmp: Path, tab: dict, bpm: float, detune: float = 0.0, lead_s: floa
     _, bass = render(truth, bpm=bpm, detune_cents=detune)
     wav = tmp / f"bass_{label}.wav"
     sf.write(wav, bass, SR)
-    out = align_tab(tab, wav, len(bass) / SR)
+    out = align_tab_best(tab, wav, len(bass) / SR)
     est = out["notes"]
     assert len(est) == len(truth), (len(est), len(truth))
     err = np.array([e["t"] - n["t"] for e, n in zip(est, truth)])
@@ -54,7 +54,7 @@ def main() -> None:
         _, bass = render(truth, bpm=96)
         wav = tmp / "bass_down.wav"
         sf.write(wav, bass, SR)
-        out = align_tab(down, wav, len(bass) / SR)
+        out = align_tab_best(down, wav, len(bass) / SR)
         err = np.array([e["t"] - n["t"] for e, n in zip(out["notes"], truth)])
         pitch_ok = np.mean([e["midi"] == n["midi"] for e, n in zip(out["notes"], truth)])
         print(f"{'half step down, 96 BPM':<28} median |err| {np.median(np.abs(err)) * 1000:5.1f} ms, "

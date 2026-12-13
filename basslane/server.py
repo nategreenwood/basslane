@@ -127,13 +127,32 @@ def get_song(song_id: str) -> dict:
     return _public(pipeline.read_meta(song_id))
 
 
+def _check_gp_ext(filename: str | None) -> str:
+    ext = Path(filename or "").suffix.lower()
+    if ext not in TAB_EXTS:
+        raise HTTPException(400, "Choose a Guitar Pro file (.gp5, .gp4 or .gp3).")
+    if ext in (".gp", ".gpx"):
+        raise HTTPException(400, f"{ext} files (Guitar Pro 6-8) aren't supported yet. Open the tab in "
+                                 "Guitar Pro, TuxGuitar or Songsterr and export it as .gp5.")
+    return ext
+
+
 @app.post("/api/songs")
-async def add_song(url: str | None = Form(None), file: UploadFile | None = File(None)) -> dict:
+async def add_song(url: str | None = Form(None), file: UploadFile | None = File(None),
+                   tab: UploadFile | None = File(None)) -> dict:
+    """A song from a link or an audio/video file, optionally with a Guitar Pro tab: the tab is lined
+    up with the recording as soon as the song has been analysed (process() imports any tab.* it finds)."""
     url = (url or "").strip()
     if not url and (file is None or not file.filename):
         raise HTTPException(400, "Paste a link or choose an audio file.")
     if url and not re.match(r"^https?://", url, re.I):
         raise HTTPException(400, "The link must start with http:// or https://")
+    tab_ext, tab_data = None, b""
+    if tab is not None and tab.filename:
+        tab_ext = _check_gp_ext(tab.filename)
+        tab_data = await tab.read()
+        if len(tab_data) > 20 * 1024 * 1024:
+            raise HTTPException(400, "That tab file is too big to be a tab.")
 
     song_id = f"{time.strftime('%Y%m%d-%H%M%S')}-{uuid.uuid4().hex[:6]}"
     d = pipeline.song_dir(song_id)
@@ -147,11 +166,14 @@ async def add_song(url: str | None = Form(None), file: UploadFile | None = File(
         with open(d / f"source{ext}", "wb") as fh:
             shutil.copyfileobj(file.file, fh)
         title = Path(file.filename).stem
+    if tab_ext:
+        (d / f"tab{tab_ext}").write_bytes(tab_data)
 
     pipeline.write_meta(song_id, {
         "id": song_id, "title": title, "artist": "", "sourceUrl": url or None,
         "status": "queued", "stage": "Queued", "progress": 0, "error": None,
         "created": time.time(), "updated": time.time(),
+        **({"tabFileName": tab.filename} if tab_ext else {}),
     })
     _jobs.put(song_id)
     return pipeline.read_meta(song_id)
@@ -173,12 +195,7 @@ async def import_tab(song_id: str, file: UploadFile = File(...), track: int | No
     meta = pipeline.read_meta(song_id)
     if meta.get("status") != "done" or _current["id"] == song_id:
         raise HTTPException(409, "Wait until the song has finished analysing, then import the tab.")
-    ext = Path(file.filename or "").suffix.lower()
-    if ext not in TAB_EXTS:
-        raise HTTPException(400, "Choose a Guitar Pro file (.gp5, .gp4 or .gp3).")
-    if ext in (".gp", ".gpx"):
-        raise HTTPException(400, f"{ext} files (Guitar Pro 6-8) aren't supported yet. Open the tab in "
-                                 "Guitar Pro, TuxGuitar or Songsterr and export it as .gp5.")
+    ext = _check_gp_ext(file.filename)
     data = await file.read()
     if len(data) > 20 * 1024 * 1024:
         raise HTTPException(400, "That file is too big to be a tab.")

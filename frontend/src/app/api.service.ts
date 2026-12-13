@@ -44,15 +44,13 @@ export class Api {
     return this.req(`/api/songs/${id}/tab/text`, { method: 'POST', body: fd });
   }
 
-  addUrl(url: string): Promise<Song> {
+  /** Add a song from a link or an audio/video file, optionally with a Guitar Pro tab to line up with it. */
+  addSong(source: { url: string } | { file: File }, tab?: File | null): Promise<Song> {
     const fd = new FormData();
-    fd.append('url', url);
-    return this.req('/api/songs', { method: 'POST', body: fd });
-  }
-
-  addFile(file: File): Promise<Song> {
-    const fd = new FormData();
-    fd.append('file', file);
+    // `in` narrows the union: TypeScript knows which branch has `url` and which has `file`
+    if ('url' in source) fd.append('url', source.url);
+    else fd.append('file', source.file);
+    if (tab) fd.append('tab', tab);
     return this.req('/api/songs', { method: 'POST', body: fd });
   }
 

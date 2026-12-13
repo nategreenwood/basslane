@@ -20,6 +20,8 @@ export class Library implements OnInit, OnDestroy {
   protected readonly error = signal('');
   protected readonly dragging = signal(false);
   protected readonly url = signal('');
+  /** a Guitar Pro tab to import with the next song added */
+  protected readonly tabFile = signal<File | null>(null);
 
   ngOnInit(): void {
     this.header.hide();
@@ -56,7 +58,7 @@ export class Library implements OnInit, OnDestroy {
       this.error.set('Paste a link first, or choose a file.');
       return;
     }
-    await this.add(() => this.api.addUrl(url));
+    await this.add({ url });
     if (!this.error()) this.url.set('');
   }
 
@@ -64,7 +66,23 @@ export class Library implements OnInit, OnDestroy {
     const input = ev.target as HTMLInputElement;
     const f = input.files?.[0];
     input.value = '';
-    if (f) await this.add(() => this.api.addFile(f));
+    if (f) await this.add({ file: f });
+  }
+
+  protected chooseTab(ev: Event): void {
+    const input = ev.target as HTMLInputElement;
+    const f = input.files?.[0];
+    input.value = '';
+    if (f) this.setTab(f);
+  }
+
+  private setTab(f: File): void {
+    if (!isTabFile(f)) {
+      this.error.set('Choose a Guitar Pro file (.gp5, .gp4 or .gp3).');
+      return;
+    }
+    this.error.set('');
+    this.tabFile.set(f);
   }
 
   protected onDragOver(ev: DragEvent): void {
@@ -75,17 +93,24 @@ export class Library implements OnInit, OnDestroy {
   protected async onDrop(ev: DragEvent): Promise<void> {
     ev.preventDefault();
     this.dragging.set(false);
-    const f = ev.dataTransfer?.files[0];
-    if (f) await this.add(() => this.api.addFile(f));
+    // drop a song and a tab together, or either one on its own (a dropped tab waits for the song)
+    const files = [...(ev.dataTransfer?.files ?? [])];
+    const tab = files.find(isTabFile);
+    const song = files.find((f) => !isTabFile(f));
+    if (tab) this.setTab(tab);
+    if (song) await this.add({ file: song });
   }
 
-  private async add(call: () => Promise<Song>): Promise<void> {
+  private async add(source: { url: string } | { file: File }): Promise<void> {
     this.error.set('');
     try {
-      await call();
+      await this.api.addSong(source, this.tabFile());
+      this.tabFile.set(null);
       await this.refresh();
     } catch (e) {
       this.error.set((e as Error).message);
     }
   }
 }
+
+const isTabFile = (f: File): boolean => /\.(gp[345x]?)$/i.test(f.name);

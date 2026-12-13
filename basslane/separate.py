@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import random
 import threading
 from pathlib import Path
 
@@ -9,6 +10,8 @@ os.environ.setdefault("HF_HUB_DISABLE_SYMLINKS_WARNING", "1")
 
 import numpy as np
 import soundfile as sf
+
+SEPARATION_SEED = 0
 
 _lock = threading.Lock()
 _model = None
@@ -61,6 +64,10 @@ def separate_bass(mix_wav: Path, bass_out: Path, backing_out: Path, on_progress=
 
     with _lock, torch.no_grad():
         model = _bass_model()
+        # shifts=1 offsets the audio by a random amount (Demucs draws it from Python's `random`), so
+        # without a fixed seed every Retry made a slightly different stem and moved an imported tab's
+        # fit by several points (Schism: 55% -> 48%). Same song in, same stem out.
+        random.seed(SEPARATION_SEED)
         out = apply_model(
             model, ((mix - mean) / std)[None], device=device, shifts=1, split=True, overlap=0.25,
             progress=False, callback=callback,

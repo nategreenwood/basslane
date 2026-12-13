@@ -226,8 +226,8 @@ def fetch_gp_link(song_id: str, url: str) -> None:
     several versions; the site's download counts don't say which fits *this* recording (on Schism the
     most downloaded scored 50%, a less popular one 55%), so download the most popular few that have a
     bass track, line each up with the bass stem, and keep the one whose notes match the recording best."""
-    from .align import align_tab
-    from .compare import audio_agreement
+    from .align import align_tab_best
+    from .compare import bass_chroma
     from .gptab import read_tab
     from .tablink import GP_EXTS, GP_SITE, TabLinkError, download_guitarprotabs, guitarprotabs_versions
 
@@ -244,6 +244,7 @@ def fetch_gp_link(song_id: str, url: str) -> None:
         usable.sort(key=lambda v: -v["downloads"])
         usable = usable[:GP_TRIES]
         auto = _auto_chart(d)
+        chroma = bass_chroma(d / "bass.wav")   # computed once, every version is checked against it
         tried, best = [], None
         for i, v in enumerate(usable):
             label = f"version {i + 1} of {len(usable)}" if len(usable) > 1 else "the tab"
@@ -257,10 +258,10 @@ def fetch_gp_link(song_id: str, url: str) -> None:
                 trial.write_bytes(data)
                 try:
                     tab = read_tab(trial, None)
-                    aligned = align_tab(tab, d / "bass.wav", auto["duration"])
+                    aligned = align_tab_best(tab, d / "bass.wav", auto["duration"], chroma)
                 finally:
                     trial.unlink(missing_ok=True)
-                entry["agree"] = audio_agreement(aligned["notes"], d / "bass.wav")
+                entry["agree"] = aligned["stats"]["agreement"]
                 entry["track"] = tab["track"]["name"]
                 if best is None or entry["agree"] > best[0]["agree"]:
                     best = (entry, data, ext)
@@ -305,7 +306,7 @@ def fetch_tab_link(song_id: str, url: str) -> None:
 def apply_tab(song_id: str, track_index: int | None = None) -> None:
     """Align the song's imported tab to its bass stem, save it as chart_tab.json and make it the active
     chart, and compare it with the audio-derived chart (chart_auto.json, kept as it is)."""
-    from .align import align_sections, align_tab
+    from .align import align_sections, align_tab_best
     from .compare import audio_agreement, audio_confirms, compare_charts, summary
 
     d = song_dir(song_id)
@@ -337,7 +338,7 @@ def apply_tab(song_id: str, track_index: int | None = None) -> None:
         if text_tab:
             aligned = align_sections(tab, d / "bass.wav", auto["duration"])
         else:
-            aligned = align_tab(tab, d / "bass.wav", auto["duration"])
+            aligned = align_tab_best(tab, d / "bass.wav", auto["duration"])
 
         chart = dict(auto)
         chart.update({"tuning": aligned["tuning"], "notes": aligned["notes"], "source": "tab",

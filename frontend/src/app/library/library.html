@@ -8,8 +8,8 @@
   >
     <h1>Learn a bass line from any song</h1>
     <p class="muted">
-      Paste a YouTube link or drop in an audio or video file. BassLane separates the bass, works out the notes and gives
-      you a scrolling tab, a fretboard and the video to play along with.
+      Paste a YouTube link or drop in an audio or video file, with a Guitar Pro tab if you have one. BassLane separates
+      the bass, works out the notes and gives you a scrolling tab, a fretboard and the video to play along with.
     </p>
     <form class="add-form" (submit)="submitUrl($event)">
       <input
@@ -29,6 +29,20 @@
         or choose a file
       </label>
     </form>
+    <div class="tab-pick">
+      @if (tabFile(); as t) {
+        <span
+          >Tab: <b>{{ t.name }}</b>, lined up with the song once it's analysed</span
+        >
+        <button type="button" class="link-btn" (click)="tabFile.set(null)">Remove</button>
+      } @else {
+        <label class="file-btn">
+          <input type="file" accept=".gp5,.gp4,.gp3,.gp,.gpx" (change)="chooseTab($event)" />
+          + Add a Guitar Pro tab (.gp5, .gp4, .gp3)
+        </label>
+        <span class="fine">optional: pick it before Analyze</span>
+      }
+    </div>
     @if (error()) {
       <p class="error">{{ error() }}</p>
     }

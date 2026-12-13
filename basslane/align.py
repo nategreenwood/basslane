@@ -79,7 +79,16 @@ def _pool(x: np.ndarray, k: int) -> np.ndarray:
     return x[:, :n].reshape(x.shape[0], -1, k).mean(axis=2) if n else x
 
 
-def _dtw(tab_f: np.ndarray, audio_f: np.ndarray) -> tuple[float, np.ndarray]:
+# DTW step weights for (1,1) normal speed, (1,2) audio twice as slow, (2,1) audio twice as fast.
+# EVEN charges every step the same, so covering the tab in (2,1) steps adds up half as many costs: it
+# favours squeezing the tab. PER_TAB_FRAME charges each tab frame once, whatever the speed: right for
+# repetitive songs (Kashmir's tab was squeezed from 80 to 113 BPM under EVEN) but on others it can
+# drift into a quiet intro. Neither wins everywhere, so align_tab_best tries both.
+EVEN = (1.0, 1.0, 1.0)
+PER_TAB_FRAME = (1.0, 1.0, 2.0)
+
+
+def _dtw(tab_f: np.ndarray, audio_f: np.ndarray, weights: tuple[float, float, float] = EVEN) -> tuple[float, np.ndarray]:
     # rests vs silence must cost nothing and notes vs silence a lot: cosine handles both because
     # each frame is either chroma-only or silence-only
     eps = 1e-6
@@ -89,7 +98,7 @@ def _dtw(tab_f: np.ndarray, audio_f: np.ndarray) -> tuple[float, np.ndarray]:
         # tempo ratio limited to 1/2..2 so silent stretches can't collapse
         D, wp = librosa.sequence.dtw(
             X=tab_f, Y=audio_f, metric="cosine", subseq=True,
-            step_sizes_sigma=np.array([[1, 1], [1, 2], [2, 1]]), weights_mul=np.array([1.0, 1.0, 1.0]),
+            step_sizes_sigma=np.array([[1, 1], [1, 2], [2, 1]]), weights_mul=np.array(weights),
         )
     except Exception:
         D, wp = librosa.sequence.dtw(X=tab_f, Y=audio_f, metric="cosine", subseq=True)
@@ -115,7 +124,8 @@ def _time_map(wp: np.ndarray, frame_s: float) -> tuple[np.ndarray, np.ndarray]:
 
 
 def align_tab(tab: dict, bass_wav: Path, audio_duration: float, window: tuple[float, float] | None = None,
-              shifts: tuple[int, ...] = SHIFTS, sensitive_onsets: bool = False) -> dict:
+              shifts: tuple[int, ...] = SHIFTS, sensitive_onsets: bool = False,
+              weights: tuple[float, float, float] = EVEN) -> dict:
     """Returns the tab's notes, beats and bars placed on the recording, plus alignment stats.
     With `window` (start, end in seconds) only that part of the recording is searched. Text tabs, whose
     timing is only a rough guess, snap better with `sensitive_onsets`."""
@@ -129,7 +139,7 @@ def align_tab(tab: dict, bass_wav: Path, audio_duration: float, window: tuple[fl
     best = None
     base_cost = None
     for shift in shifts:
-        cost, wp = _dtw(_tab_features(tab["notes"], tab_frames, pool, shift), audio_f)
+        cost, wp = _dtw(_tab_features(tab["notes"], tab_frames, pool, shift), audio_f, weights)
         if best is None or cost < best[0] * (0.97 if shift else 1.0):  # prefer no shift unless clearly better
             best = (cost, wp, shift)
         if shift == 0:
@@ -259,6 +269,23 @@ def estimate_offset(tab: dict, bass_wav: Path, audio_duration: float) -> tuple[f
     scores = {lag: score(lag) for lag in range(-max_lag, max_lag + 1)}
     best = max(scores, key=scores.get)
     return best * frame_s, scores[best] / max(1e-6, scores[0])
+
+
+def align_tab_best(tab: dict, bass_wav: Path, audio_duration: float, chroma=None) -> dict:
+    """align_tab both ways (see EVEN / PER_TAB_FRAME) and keep the placement whose notes match the
+    recording best. `chroma` (compare.bass_chroma) can be passed in when several tabs are tried."""
+    from .compare import audio_agreement, bass_chroma
+
+    chroma = bass_chroma(bass_wav) if chroma is None else chroma
+    best = None
+    for weights in (EVEN, PER_TAB_FRAME):
+        aligned = align_tab(tab, bass_wav, audio_duration, weights=weights)
+        score = audio_agreement(aligned["notes"], bass_wav, chroma=chroma)
+        aligned["stats"]["weights"] = "even" if weights == EVEN else "per tab frame"
+        aligned["stats"]["agreement"] = score
+        if best is None or score > best[0]:
+            best = (score, aligned)
+    return best[1]
 
 
 def align_sections(tab: dict, bass_wav: Path, audio_duration: float) -> dict:

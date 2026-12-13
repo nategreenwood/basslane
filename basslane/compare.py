@@ -70,24 +70,34 @@ def compare_charts(ref: list[dict], test: list[dict], tol: float = MATCH_S,
     }
 
 
-def audio_agreement(notes: list[dict], bass_wav) -> float:
+def audio_agreement(notes: list[dict], bass_wav, chroma=None) -> float:
     """Share of notes whose pitch class is the strongest one in the bass stem while they sound: a check
     of a chart against the recording itself, which needs no second chart. Busy single-key songs score
     ~0.4 by chance; a well-aligned correct chart scores 0.75 or more."""
-    flags = audio_confirms(notes, bass_wav)
+    flags = audio_confirms(notes, bass_wav, chroma)
     known = [f for f in flags if f is not None]
     return round(sum(known) / len(known), 3) if known else 0.0
 
 
-def audio_confirms(notes: list[dict], bass_wav) -> list[bool | None]:
-    """Per note: is its pitch class the strongest one in the bass stem while it sounds? (None: the note
-    lies outside the recording.)"""
+CHROMA_SR, CHROMA_HOP = 22050, 512
+
+
+def bass_chroma(bass_wav) -> np.ndarray:
+    """Pitch-class energy of the bass stem over time, for audio_confirms (worth computing once when
+    several charts are checked against the same recording)."""
     import librosa
 
-    sr, hop = 22050, 512
-    y, _ = librosa.load(str(bass_wav), sr=sr, mono=True)
-    chroma = librosa.feature.chroma_cqt(y=y, sr=sr, hop_length=hop, fmin=librosa.note_to_hz("C1"), n_octaves=5,
-                                        bins_per_octave=36)  # tuning: estimated from the audio
+    y, _ = librosa.load(str(bass_wav), sr=CHROMA_SR, mono=True)
+    return librosa.feature.chroma_cqt(y=y, sr=CHROMA_SR, hop_length=CHROMA_HOP, fmin=librosa.note_to_hz("C1"),
+                                      n_octaves=5, bins_per_octave=36)  # tuning: estimated from the audio
+
+
+def audio_confirms(notes: list[dict], bass_wav, chroma: np.ndarray | None = None) -> list[bool | None]:
+    """Per note: is its pitch class the strongest one in the bass stem while it sounds? (None: the note
+    lies outside the recording.)"""
+    if chroma is None:
+        chroma = bass_chroma(bass_wav)
+    sr, hop = CHROMA_SR, CHROMA_HOP
     out: list[bool | None] = []
     for n in notes:
         a = int((n["t"] + 0.03) * sr / hop)  # skip the attack
