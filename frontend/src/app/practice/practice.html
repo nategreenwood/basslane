@@ -34,6 +34,19 @@
     <button title="Show or hide the video (V)" [class.on]="videoWindow()?.visible" (click)="videoWindow()?.toggle()">Video</button>
   }
 
+  @if (song()?.hasTab) {
+    <label class="ctl"
+      >Chart
+      <select (change)="switchChart($any($event.target).value)">
+        <option value="tab" [selected]="chartSource() === 'tab'">The tab</option>
+        <option value="audio" [selected]="chartSource() === 'audio'">Auto chart</option>
+      </select>
+    </label>
+    <label class="ctl" [title]="'Outline the ' + otherChartName() + '\'s notes on the tab'"
+      ><input type="checkbox" [checked]="compareOn()" (change)="toggleCompare($any($event.target).checked)" /> Compare</label
+    >
+  }
+
   <details class="more">
     <summary>Display</summary>
     <label class="ctl"
@@ -101,6 +114,13 @@
     (pointerup)="timelineUp()"
   ></canvas>
 </div>
+@if (compareOn() && song()?.compare; as c) {
+  <p class="compare-note">
+    Dashed outlines: the {{ otherChartName() }}. The auto chart has {{ (c.found * 100).toFixed(0) }}% of the tab's
+    notes{{ c.foundHeard != null ? ' (' + (c.foundHeard * 100).toFixed(0) + '% of those the recording confirms)' : '' }}; notes that match the recording: tab {{ ((song()?.agreeTab ?? 0) * 100).toFixed(0) }}%, auto chart
+    {{ ((song()?.agreeAuto ?? 0) * 100).toFixed(0) }}%.
+  </p>
+}
 <p class="fine keys">
   Space play/pause · ← → seek · [ ] loop points · L loop · Shift-drag on the timeline to loop a section
   @if (song()?.video) {

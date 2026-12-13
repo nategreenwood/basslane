@@ -1,5 +1,5 @@
 import { Injectable } from '@angular/core';
-import { Chart, Song } from './models';
+import { Chart, ChartSource, Song } from './models';
 
 /** Thin wrapper over the local BassLane server's JSON API. */
 @Injectable({ providedIn: 'root' })
@@ -19,10 +19,29 @@ export class Api {
     return this.req(`/api/songs/${id}`);
   }
 
-  async chart(id: string): Promise<Chart> {
-    const chart = await this.req<Chart>(`/media/${id}/chart.json`);
+  /** The active chart, or a specific one: the auto chart or the imported tab. */
+  async chart(id: string, which: 'active' | ChartSource = 'active'): Promise<Chart> {
+    const file = which === 'active' ? 'chart.json' : which === 'tab' ? 'chart_tab.json' : 'chart_auto.json';
+    // Charts are rewritten in place (Retry, switching charts), and the server sends no cache headers,
+    // so always revalidate: an unchanged file comes back as a cheap 304.
+    const chart = await this.req<Chart>(`/media/${id}/${file}`, { cache: 'no-cache' });
     chart.notes.sort((a, b) => a.t - b.t);
     return chart;
+  }
+
+  /** Make the auto chart or the imported tab the one practice opens. */
+  setChart(id: string, source: ChartSource): Promise<Song> {
+    const fd = new FormData();
+    fd.append('source', source);
+    return this.req(`/api/songs/${id}/chart`, { method: 'POST', body: fd });
+  }
+
+  /** A text tab: a link to a public tab page, or the tab pasted in. */
+  importTabText(id: string, input: { url?: string; text?: string }): Promise<Song> {
+    const fd = new FormData();
+    if (input.url) fd.append('url', input.url);
+    if (input.text) fd.append('text', input.text);
+    return this.req(`/api/songs/${id}/tab/text`, { method: 'POST', body: fd });
   }
 
   addUrl(url: string): Promise<Song> {

@@ -33,6 +33,56 @@ def bass_line(bpm: float = 100, bars: int = 16, seed: int = 1) -> list[dict]:
     return notes
 
 
+def legato_line(bpm: float = 100, bars: int = 8, seed: int = 3) -> list[dict]:
+    """A riff full of the things plucks don't mark: hammer-ons, pull-offs, slides, fast runs and fast
+    repeated notes. Each note has a "kind"; hammer/pull/slide notes aren't plucked (the string keeps
+    ringing from the note before)."""
+    rng = np.random.default_rng(seed)
+    beat = 60 / bpm
+    P, H, L, S = "pluck", "hammer", "pull", "slide"
+    riffs = [
+        [(28, 1, P), (31, .25, P), (33, .25, H), (31, .25, L), (28, .25, L), (33, .5, P), (35, .5, H), (33, 1, L)],
+        [(33, .25, P), (35, .25, P), (36, .25, P), (38, .25, P), (40, .5, P), (43, .5, S), (40, 1, S), (38, 1, P)],
+        [(28, .25, P), (28, .25, P), (28, .25, P), (28, .25, P), (38, .5, P), (40, .5, H), (38, .5, L), (36, .5, P),
+         (35, 1, P)],
+        [(45, .5, P), (47, .25, H), (45, .25, L), (43, 1, S), (40, .5, P), (41, .25, H), (40, .25, L), (38, 1, P)],
+    ]
+    notes, t = [], 2 * beat
+    for bar in range(bars):
+        riff = riffs[bar % len(riffs)]
+        for i, (midi, beats, kind) in enumerate(riff):
+            dur = beats * beat
+            nxt = riff[i + 1][2] if i + 1 < len(riff) else P
+            # a note that runs into a hammer-on/pull-off/slide rings right up to it
+            held = dur if nxt != P else dur * rng.uniform(0.75, 0.92)
+            notes.append({"t": t, "d": held, "midi": midi, "kind": kind})
+            t += dur
+    return notes
+
+
+def _phrase(notes: list[dict], rng) -> np.ndarray:
+    """One pluck ringing through legato notes: a single oscillator whose pitch steps (hammer/pull)
+    or glides (slide) between notes, with a softer bump in level at each fretting-hand note."""
+    t0, end = notes[0]["t"], notes[-1]["t"] + notes[-1]["d"]
+    n = int((end - t0) * SR)
+    t = np.arange(n) / SR
+    midi = np.zeros(n)
+    bump = np.ones(n)
+    for k, nt in enumerate(notes):
+        i = int((nt["t"] - t0) * SR)
+        midi[i:] = nt["midi"]
+        if k:
+            if nt["kind"] == "slide":
+                g = min(n - i, int(0.06 * SR))
+                midi[i:i + g] = np.linspace(notes[k - 1]["midi"], nt["midi"], g)
+            bump[i:] *= 1 + 0.5 * np.exp(-(t[i:] - t[i]) * 25)   # hammer-ons are quieter than plucks
+    phase = np.cumsum(2 * np.pi * 440 * 2 ** ((midi - 69) / 12) / SR)
+    sig = sum((0.9 ** k) / k * np.sin(k * phase + rng.uniform(0, 6.28)) for k in range(1, 7))
+    env = np.exp(-t * 2.0) * np.minimum(1, t / 0.004) * bump
+    release = np.minimum(1, (end - t0 - t) / 0.02).clip(0, 1)
+    return sig * env * release
+
+
 def render(notes: list[dict], bpm: float = 100, with_band: bool = True, seed: int = 2,
            detune_cents: float = 0.0) -> tuple[np.ndarray, np.ndarray]:
     """Returns (mix stereo (2, n), bass mono (n,))."""
@@ -40,9 +90,19 @@ def render(notes: list[dict], bpm: float = 100, with_band: bool = True, seed: in
     end = max(n["t"] + n["d"] for n in notes) + 1.0
     n_samples = int(end * SR)
     bass = np.zeros(n_samples)
+    phrases: list[list[dict]] = []
     for n in notes:
-        s = pluck(440 * 2 ** ((n["midi"] + detune_cents / 100 - 69) / 12), n["d"], rng=rng)
-        i = int(n["t"] * SR)
+        if n.get("kind", "pluck") != "pluck" and phrases:
+            phrases[-1].append(n)
+        else:
+            phrases.append([n])
+    for ph in phrases:
+        if len(ph) == 1:
+            n = ph[0]
+            s = pluck(440 * 2 ** ((n["midi"] + detune_cents / 100 - 69) / 12), n["d"], rng=rng)
+        else:
+            s = _phrase([{**n, "midi": n["midi"] + detune_cents / 100} for n in ph], rng)
+        i = int(ph[0]["t"] * SR)
         bass[i:i + len(s)] += s[: n_samples - i]
     bass *= 0.35 / (np.max(np.abs(bass)) + 1e-9)
 

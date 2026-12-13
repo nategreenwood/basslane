@@ -24,7 +24,36 @@ export interface Song {
   tabTrackName?: string | null;
   tabError?: string | null;
   video?: VideoSource | null;
+  /** an imported tab (Guitar Pro file or text tab) is lined up and saved next to the auto chart */
+  hasTab?: boolean;
+  tabKind?: 'gp' | 'text' | null;
+  tabLabel?: string | null;
+  tabUrl?: string | null;
+  tabOffset?: number | null;
+  compare?: ChartComparison | null;
+  /** share of each chart's notes whose pitch is the strongest in the recording while they sound */
+  agreeTab?: number | null;
+  agreeAuto?: number | null;
 }
+
+/** How the auto chart compares with the imported tab (the tab is the reference). */
+export interface ChartComparison {
+  refNotes: number;
+  testNotes: number;
+  found: number;
+  /** tab notes whose pitch the recording confirms, and the share of those the auto chart found */
+  heardNotes?: number;
+  foundHeard?: number;
+  extra: number;
+  f1: number;
+  octaveOff: number;
+  wrongPitch: number;
+  missed: number;
+  samePlace: number;
+  medianOffsetMs: number | null;
+}
+
+export type ChartSource = 'audio' | 'tab';
 
 export interface Note {
   t: number;

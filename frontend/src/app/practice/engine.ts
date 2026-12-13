@@ -55,6 +55,8 @@ export class PracticeEngine {
   results = new Map<number, 'hit' | 'miss'>(); // note index -> result
   stats: Stats = { hit: 0, miss: 0, streak: 0, best: 0 };
   detected: Detection | null = null;
+  /** the other chart's notes, outlined on the tab for comparison */
+  ghost: Note[] | null = null;
   current: Note | null = null;
   next: Note | null = null;
   private judgeFrom = 0;
@@ -208,9 +210,31 @@ export class PracticeEngine {
       ctx.fillText(this.chart.tuning.names[s], labelW / 2, y + 5);
     }
 
-    // notes
     const headW = 30,
       headH = Math.min(26, gap * 0.8);
+
+    // the other chart, as dashed outlines: around a note when both agree, on their own where they don't
+    if (this.ghost) {
+      const ghost = this.ghost;
+      ctx.setLineDash([4, 3]);
+      ctx.lineWidth = 1.5;
+      ctx.font = '600 11px Segoe UI, sans-serif';
+      ctx.textAlign = 'left';
+      for (let i = lowerBound(ghost, t0 - 4, (n) => n.t); i < ghost.length && ghost[i].t <= t1; i++) {
+        const n = ghost[i];
+        if (n.string >= this.nStr || n.t + n.d < t0) continue;
+        const x = xOf(n.t),
+          y = yOf(n.string);
+        ctx.strokeStyle = 'rgba(231,235,240,.6)';
+        roundRect(ctx, x - 4, y - headH / 2 - 4, headW + 8, headH + 8, 9);
+        ctx.stroke();
+        ctx.fillStyle = 'rgba(231,235,240,.75)';
+        ctx.fillText(String(n.fret), x + headW + 6, y - headH / 2 + 4);
+      }
+      ctx.setLineDash([]);
+    }
+
+    // notes
     for (let i = lowerBound(notes, t0 - 4, (n) => n.t); i < notes.length && notes[i].t <= t1; i++) {
       const n = notes[i];
       if (n.t + n.d < t0) continue;

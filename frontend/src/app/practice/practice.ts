@@ -2,7 +2,7 @@ import { AfterViewInit, Component, ElementRef, OnDestroy, inject, input, signal,
 import { Router } from '@angular/router';
 import { Api } from '../api.service';
 import { clockTime, noteName } from '../format';
-import { AudioKind, Chart, Song } from '../models';
+import { AudioKind, Chart, ChartSource, Song } from '../models';
 import { SongHeader } from '../song-header.service';
 import { BassInput } from './bass-input';
 import { PracticeEngine, Stats } from './engine';
@@ -33,6 +33,8 @@ export class Practice implements AfterViewInit, OnDestroy {
 
   protected readonly speeds = SPEEDS;
   protected readonly song = signal<Song | null>(null);
+  protected readonly chartSource = signal<ChartSource>('audio');
+  protected readonly compareOn = signal(false);
   protected readonly playing = signal(false);
   protected readonly speed = signal(1);
   protected readonly source = signal<AudioKind>('mix');
@@ -82,19 +84,60 @@ export class Practice implements AfterViewInit, OnDestroy {
       return;
     }
     this.song.set(song);
+    this.chartSource.set(chart.source === 'tab' ? 'tab' : 'audio');
+    this.useChart(chart);
+    this.setSource(this.source(), 0);
+    this.resizeObserver = new ResizeObserver(() => this.engine?.resize());
+    this.resizeObserver.observe(this.host.nativeElement);
+    this.raf = requestAnimationFrame(() => this.frame());
+  }
+
+  /** Show `chart`, keeping the loop and the playhead. */
+  private useChart(chart: Chart): void {
+    const song = this.song()!;
     const source = chart.source === 'tab' ? `from tab${chart.tabTrack ? ` (${chart.tabTrack})` : ''}` : 'auto chart';
     const tuning = `${(chart.tuning.name || 'Standard').toLowerCase()} tuning ${chart.tuning.names.join(' ')}`;
     this.header.show(
       chart.title || song.title,
       [chart.artist, source, `${Math.round(chart.tempo)} BPM`, `${chart.notes.length} notes`, tuning].filter(Boolean).join(' · '),
     );
-    this.engine = new PracticeEngine(chart, this.tabRef().nativeElement, this.fretRef().nativeElement, this.timelineRef().nativeElement);
-    this.setSource(this.source(), 0);
-    this.resizeObserver = new ResizeObserver(() => this.engine?.resize());
-    this.resizeObserver.observe(this.host.nativeElement);
-    this.engine.resize();
-    this.raf = requestAnimationFrame(() => this.frame());
+    const loop = this.engine?.loop;
+    const ghost = this.engine?.ghost ?? null;
+    const engine = new PracticeEngine(chart, this.tabRef().nativeElement, this.fretRef().nativeElement, this.timelineRef().nativeElement);
+    if (loop) engine.loop = loop;
+    engine.ghost = ghost;
+    engine.resize();
+    this.engine = engine;
   }
+
+  /** Switch between the imported tab and the auto chart (and remember the choice for next time). */
+  protected async switchChart(source: ChartSource): Promise<void> {
+    const id = this.id();
+    try {
+      const [chart, song] = await Promise.all([this.api.chart(id, source), this.api.setChart(id, source)]);
+      this.song.set(song);
+      this.chartSource.set(source);
+      if (this.engine) this.engine.ghost = null;
+      this.useChart(chart);
+      if (this.compareOn()) await this.loadGhost();
+    } catch (e) {
+      alert(`Couldn't switch charts: ${(e as Error).message}`);
+    }
+  }
+
+  protected async toggleCompare(on: boolean): Promise<void> {
+    this.compareOn.set(on);
+    if (on) await this.loadGhost();
+    else if (this.engine) this.engine.ghost = null;
+  }
+
+  private async loadGhost(): Promise<void> {
+    const other: ChartSource = this.chartSource() === 'tab' ? 'audio' : 'tab';
+    const chart = await this.api.chart(this.id(), other);
+    if (this.engine && this.compareOn()) this.engine.ghost = chart.notes;
+  }
+
+  protected readonly otherChartName = () => (this.chartSource() === 'tab' ? 'auto chart' : 'tab');
 
   ngOnDestroy(): void {
     cancelAnimationFrame(this.raf);

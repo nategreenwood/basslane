@@ -28,7 +28,8 @@ YOUTUBE_RE = re.compile(
 
 TAB_EXTS = {".gp3", ".gp4", ".gp5", ".gp", ".gpx"}
 
-# a job is a song id (full analysis) or ("tab", song id, track index or None)
+# a job is a song id (full analysis), ("tab", song id, track index or None) to line up an imported tab,
+# or ("tablink", song id, url) to read a tab from a web page first
 _jobs: "queue.Queue[str | tuple]" = queue.Queue()
 _current: dict[str, str | None] = {"id": None}
 
@@ -42,6 +43,8 @@ def _worker() -> None:
             if pipeline.song_dir(song_id).exists():
                 if isinstance(job, str):
                     pipeline.process(song_id)
+                elif job[0] == "tablink":
+                    pipeline.fetch_tab_link(song_id, job[2])
                 else:
                     pipeline.apply_tab(song_id, job[2])
         finally:
@@ -109,7 +112,8 @@ def video_source(meta: dict) -> dict | None:
 
 
 def _public(meta: dict) -> dict:
-    return {**meta, "video": video_source(meta)}
+    d = pipeline.song_dir(meta["id"])
+    return {**meta, "video": video_source(meta), "hasTab": (d / "chart_tab.json").exists()}
 
 
 @app.get("/api/songs")
@@ -178,13 +182,54 @@ async def import_tab(song_id: str, file: UploadFile = File(...), track: int | No
     data = await file.read()
     if len(data) > 20 * 1024 * 1024:
         raise HTTPException(400, "That file is too big to be a tab.")
-    for old in d.glob("tab.*"):
-        old.unlink()
+    pipeline._clear_tab_files(d)
     (d / f"tab{ext}").write_bytes(data)
     out = pipeline.update_meta(song_id, status="queued", stage="Queued: lining up the tab", progress=0,
                                tabError=None, tabFileName=file.filename, tabTrack=track)
     _jobs.put(("tab", song_id, track))
     return out
+
+
+def _check_ready(song_id: str) -> None:
+    meta = pipeline.read_meta(song_id)
+    if meta.get("status") != "done" or _current["id"] == song_id:
+        raise HTTPException(409, "Wait until the song has finished analysing, then add the tab.")
+
+
+@app.post("/api/songs/{song_id}/tab/text")
+async def import_text_tab(song_id: str, url: str | None = Form(None), text: str | None = Form(None)) -> dict:
+    """A text tab from a public web page (read in the background) or pasted in."""
+    _check_id(song_id)
+    _check_ready(song_id)
+    url, text = (url or "").strip(), (text or "").strip()
+    if text:
+        if len(text) > 400_000:
+            raise HTTPException(400, "That's too much text to be a tab.")
+        pipeline.save_text_tab(song_id, text, {"site": "Pasted tab"})
+        out = pipeline.update_meta(song_id, status="queued", stage="Queued: lining up the tab", progress=0,
+                                   tabError=None)
+        _jobs.put(("tab", song_id, None))
+        return out
+    if not re.match(r"^https?://", url, re.I):
+        raise HTTPException(400, "Paste a link to a tab page (http:// or https://), or the tab itself.")
+    out = pipeline.update_meta(song_id, status="queued", stage="Queued: reading the tab page", progress=0,
+                               tabError=None)
+    _jobs.put(("tablink", song_id, url))
+    return out
+
+
+@app.post("/api/songs/{song_id}/chart")
+def choose_chart(song_id: str, source: str = Form(...)) -> dict:
+    """Make the auto chart (source=audio) or the imported tab (source=tab) the one practice opens."""
+    _check_id(song_id)
+    if source not in ("audio", "tab"):
+        raise HTTPException(400, "source must be audio or tab")
+    if _current["id"] == song_id:
+        raise HTTPException(409, "This song is being processed right now.")
+    try:
+        return _public(pipeline.set_chart(song_id, source))
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from e
 
 
 @app.post("/api/songs/{song_id}/tab/remove")

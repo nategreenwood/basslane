@@ -1,8 +1,10 @@
-import { Component, computed, inject, input, output } from '@angular/core';
+import { Component, computed, inject, input, output, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Api } from '../api.service';
-import { duration, songsterrUrl, ultimateGuitarUrl } from '../format';
-import { Song } from '../models';
+import { bigBassTabsUrl, duration, songsterrUrl, ultimateGuitarUrl } from '../format';
+import { ChartSource, Song } from '../models';
+
+const pct = (x: number | null | undefined) => (x == null ? '–' : `${Math.round(x * 100)}%`);
 
 @Component({
   selector: 'app-song-card',
@@ -38,19 +40,72 @@ import { Song } from '../models';
           <button (click)="remove()">Delete</button>
         }
       </div>
+
       @if (s.status === 'done') {
+        @if (s.hasTab) {
+          <div class="tab-box">
+            <div class="seg" role="group" aria-label="Chart to practise with">
+              <span>Practise with:</span>
+              <button [class.on]="s.chartSource === 'tab'" (click)="useChart('tab')">The tab</button>
+              <button [class.on]="s.chartSource !== 'tab'" (click)="useChart('audio')">Auto chart</button>
+            </div>
+            @if (s.compare; as c) {
+              <div class="compare" title="Notes count as the same when they start within 80 ms of each other">
+                The auto chart has <b>{{ pct(c.found) }}</b> of the tab's {{ c.refNotes }} notes@if (c.foundHeard != null) {
+                  (<b>{{ pct(c.foundHeard) }}</b> of the {{ c.heardNotes }} the recording confirms)};
+                {{ pct(c.extra) }} of its {{ c.testNotes }} notes aren't in the tab.
+                @if (s.agreeTab != null) {
+                  <br />Notes that match the recording: tab <b>{{ pct(s.agreeTab) }}</b>, auto chart
+                  <b>{{ pct(s.agreeAuto) }}</b>.
+                }
+              </div>
+            }
+            <div class="tab-actions">
+              @if (s.tabUrl) {
+                <a [href]="s.tabUrl" target="_blank" rel="noopener">Open the tab page</a>
+              }
+              <button class="link-btn" (click)="run(api.removeTab(s.id))">Remove tab</button>
+            </div>
+          </div>
+        }
+
         <div class="tab-row">
-          <span>Find tab:</span>
+          <span>{{ s.hasTab ? 'Replace tab:' : 'Find tab:' }}</span>
           <a [href]="songsterr()" target="_blank" rel="noopener">Songsterr</a>
           <a [href]="ultimateGuitar()" target="_blank" rel="noopener">Ultimate Guitar</a>
+          <a [href]="bigBassTabs()" target="_blank" rel="noopener" title="Free text bass tabs: copy a tab page's address into 'Tab from a link'">BigBassTabs</a>
+          <button class="link-btn" [class.active]="linkOpen()" (click)="linkOpen.set(!linkOpen())">Tab from a link</button>
           <label class="link-btn" title="Guitar Pro file (.gp5, .gp4, .gp3)"
-            >Import tab
-            <input type="file" accept=".gp5,.gp4,.gp3,.gp,.gpx" hidden (change)="importTab($event)" />
+            >Guitar Pro file
+            <input type="file" accept=".gp5,.gp4,.gp3,.gp,.gpx" hidden (change)="importFile($event)" />
           </label>
-          @if (s.chartSource === 'tab') {
-            <button class="link-btn" (click)="run(api.removeTab(s.id))">Use auto chart</button>
-          }
         </div>
+
+        @if (linkOpen()) {
+          <form class="tab-link" (submit)="submitLink($event)">
+            <input
+              type="url"
+              placeholder="https://www.bigbasstabs.com/… or https://tabs.ultimate-guitar.com/…"
+              [value]="linkUrl()"
+              (input)="linkUrl.set($any($event.target).value)"
+            />
+            <button type="submit" class="primary" [disabled]="!linkUrl().trim()">Use this tab</button>
+          </form>
+          <details class="paste">
+            <summary>…or paste the tab text</summary>
+            <textarea
+              rows="6"
+              placeholder="G|-----------------|&#10;D|--5h7--7---5-----|&#10;A|-------------7---|&#10;E|-0---------------|"
+              [value]="pasted()"
+              (input)="pasted.set($any($event.target).value)"
+            ></textarea>
+            <button [disabled]="!pasted().trim()" (click)="submitText()">Use pasted tab</button>
+          </details>
+          <p class="fine">
+            A text bass tab from a public page (BigBassTabs song pages, Ultimate Guitar "Bass Tabs" versions and most
+            sites that show the tab as plain text). BassLane reads the page once, lines the tab up with this recording and keeps the auto chart too.
+          </p>
+        }
       }
     </div>
   `,
@@ -59,10 +114,16 @@ export class SongCard {
   protected readonly api = inject(Api);
   readonly song = input.required<Song>();
   readonly changed = output<void>();
+  protected readonly pct = pct;
+
+  protected readonly linkOpen = signal(false);
+  protected readonly linkUrl = signal('');
+  protected readonly pasted = signal('');
 
   protected readonly busy = computed(() => ['queued', 'processing'].includes(this.song().status));
   protected readonly songsterr = computed(() => songsterrUrl(this.song()));
   protected readonly ultimateGuitar = computed(() => ultimateGuitarUrl(this.song()));
+  protected readonly bigBassTabs = computed(() => bigBassTabsUrl(this.song()));
 
   protected readonly meta = computed(() => {
     const s = this.song();
@@ -73,12 +134,14 @@ export class SongCard {
 
   protected readonly chartLine = computed(() => {
     const s = this.song();
-    if (s.chartSource !== 'tab') return 'Chart: worked out from the audio';
-    const track = s.tabTrackName ? ` (${s.tabTrackName})` : '';
-    const match = s.tabMatch != null ? `, ${Math.round(s.tabMatch * 100)}% of notes matched to the recording` : '';
+    if (s.chartSource !== 'tab') return s.hasTab ? 'Chart: worked out from the audio (tab kept)' : 'Chart: worked out from the audio';
+    const from = s.tabLabel || s.tabTrackName;
+    const parts = [`Chart: tab${from ? ` from ${from}` : ''}`];
+    if (s.tabMatch != null) parts.push(`${pct(s.tabMatch)} of notes locked to a pluck`);
     const n = Math.abs(s.tabShift || 0);
-    const shift = n ? `, recording is ${n} semitone${n > 1 ? 's' : ''} ${s.tabShift! < 0 ? 'lower' : 'higher'} than the tab` : '';
-    return `Chart: imported tab${track}${match}${shift}`;
+    if (n) parts.push(`recording is ${n} semitone${n > 1 ? 's' : ''} ${s.tabShift! < 0 ? 'lower' : 'higher'} than the tab`);
+    if (s.tabOffset) parts.push(`the tab's timestamps are ${Math.abs(Math.round(s.tabOffset))} s ${s.tabOffset > 0 ? 'later' : 'earlier'} in this recording`);
+    return parts.join(', ');
   });
 
   protected async run(call: Promise<unknown>): Promise<void> {
@@ -90,11 +153,31 @@ export class SongCard {
     this.changed.emit();
   }
 
-  protected importTab(ev: Event): void {
+  protected useChart(source: ChartSource): void {
+    if ((this.song().chartSource === 'tab') !== (source === 'tab')) this.run(this.api.setChart(this.song().id, source));
+  }
+
+  protected importFile(ev: Event): void {
     const input = ev.target as HTMLInputElement;
     const f = input.files?.[0];
     input.value = '';
     if (f) this.run(this.api.importTab(this.song().id, f));
+  }
+
+  protected submitLink(ev: Event): void {
+    ev.preventDefault();
+    const url = this.linkUrl().trim();
+    if (!url) return;
+    this.linkOpen.set(false);
+    this.linkUrl.set('');
+    this.run(this.api.importTabText(this.song().id, { url }));
+  }
+
+  protected submitText(): void {
+    const text = this.pasted();
+    this.linkOpen.set(false);
+    this.pasted.set('');
+    this.run(this.api.importTabText(this.song().id, { text }));
   }
 
   protected remove(): void {

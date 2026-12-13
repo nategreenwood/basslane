@@ -126,3 +126,28 @@ a.button {
 }
 a.button.primary { background: var(--accent); color: var(--accent-ink); border-color: transparent; font-weight: 600; }
 app-practice { display: block; }
+
+/* imported tab on song cards: chart choice, comparison, link form */
+.song .tab-box { border-top: 1px solid var(--line); margin-top: 8px; padding-top: 8px; display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
+.seg { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); }
+.seg span { margin-right: 4px; }
+.seg button { padding: 3px 10px; font-size: 13px; }
+.compare { color: var(--muted); line-height: 1.45; }
+.compare b { color: var(--text); }
+.tab-actions { display: flex; gap: 14px; align-items: center; }
+.tab-actions a { color: var(--accent); text-decoration: none; }
+button.link-btn.active { text-decoration: underline; }
+.tab-link { display: flex; gap: 8px; margin-top: 8px; }
+.tab-link input { flex: 1; min-width: 0; background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; padding: 6px 9px; }
+.tab-link button { padding: 6px 12px; }
+.song .paste { font-size: 13px; color: var(--muted); }
+.song .paste summary { cursor: pointer; margin: 6px 0; }
+.song .paste textarea {
+  width: 100%; font: 12px/1.35 Consolas, "Cascadia Mono", monospace; color: var(--text);
+  background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; padding: 8px; resize: vertical;
+}
+.song .paste button { margin-top: 6px; padding: 5px 12px; }
+button:disabled { opacity: .5; cursor: default; }
+
+/* practice: chart switch and comparison overlay */
+.compare-note { color: var(--muted); font-size: 13px; }

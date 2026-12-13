@@ -56,28 +56,54 @@ Some videos can't be embedded; the window then links to YouTube instead.
 
 ## Use a real tab instead of the automatic one
 
-Each analysed song card has **Find tab** links (Songsterr and Ultimate Guitar's Guitar Pro search)
-and **Import tab**. Import a Guitar Pro file (`.gp5`, `.gp4`, `.gp3`; export `.gp`/`.gpx` files as
-`.gp5` from Guitar Pro, TuxGuitar or Songsterr first). BassLane picks the bass track, unrolls the
-repeats, and lines the tab up with the recording:
+Each analysed song card has **Find tab** links (Songsterr, Ultimate Guitar and BigBassTabs searches;
+BigBassTabs is free and has plain-text bass tabs, often several versions per song) and two ways to
+bring a tab in:
 
-- pitch-class features of the separated bass vs. the tab, matched by dynamic time warping (copes
-  with a different tempo, an intro the tab skips, and recordings tuned up or down to ±2 semitones),
-- each note snapped to a detected pluck, notes in between placed by interpolation.
+- **Tab from a link**: paste the address of a public text bass tab (a BigBassTabs song page, an
+  Ultimate Guitar "Bass Tabs" version, or any page showing the tab as plain text), or paste the tab
+  text itself. String lines may be written `G|--5--`, `G:--5--` or `G--5--`, with plain or long
+  dashes. BassLane reads
+  that one page when you ask; it never searches or crawls tab sites. Tabs are other people's work:
+  keep them for your own practice.
+- **Guitar Pro file** (`.gp5`, `.gp4`, `.gp3`; export `.gp`/`.gpx` as `.gp5` from Guitar Pro,
+  TuxGuitar or Songsterr first). BassLane picks the bass track and unrolls the repeats.
 
-The tab's own strings, frets and bar numbers are used. **Use auto chart** switches back; the
-audio-derived chart is kept in `chart_auto.json`. On the synthetic test the aligned notes land
-within 50 ms of the truth 96–100% of the time (`uv run python -m tests.check_tab_alignment`).
+Either way the tab is lined up with the recording: pitch-class features of the separated bass vs.
+the tab, matched by dynamic time warping (copes with a different tempo, an intro the tab skips, and
+recordings tuned ±2 semitones), then each note snapped to a detected pluck. Text tabs have no
+rhythm, so their spacing is only a starting guess. Their `[m:ss]` timestamps are used when present:
+BassLane finds how far this recording is offset from them (another release of the song, a longer
+video intro) and lines up each timestamped section within its own stretch of the song. `x4` repeat
+marks after a line or above a bar are followed.
+
+Both charts are kept. Switch between **The tab** and **Auto chart** on the song card or in practice
+(*Chart*), and tick **Compare** to see the other chart's notes as dashed outlines on the tab. The
+card shows how they compare: how many of the tab's notes the auto chart found, and how many notes of
+each chart match the recording itself (the pitch is the strongest one while the note sounds; about
+40% happens by chance in a one-key song), which tells you which to trust where they disagree.
+
+`uv run python -m tests.compare_with_tab` prints a fuller report per song (by 30-second stretch,
+octave and pitch mistakes, how many tab notes the recording confirms, the pitches and kinds of
+notes the auto chart misses). On the Guitar Pro
+synthetic test aligned notes land within 50 ms 96–100% of the time
+(`uv run python -m tests.check_tab_alignment`; `tests.check_text_tab` checks the text parser).
 D.S./coda jumps aren't followed yet.
 
 ## Accuracy
 
 `uv run python -m tests.check_accuracy` scores the pipeline on a synthetic song with a known bass
-line (exact notes, ±60 ms). Current results: ~98% note F1 on a clean bass track, ~97% from the full
-mix after separation, 100% of matched pitches correct, and tuning offsets of ±40 cents handled.
-Real recordings are harder: expect a good draft, with mistakes around slides, ghost notes,
-very fast runs and octave doubling. String/fret choices are a playable suggestion, not necessarily
-what the original bassist played.
+line (exact notes, ±60 ms): 100% note F1 on a clean bass track and from the full mix after
+separation, with tuning offsets of ±40 cents handled. `uv run python -m tests.check_legato` does
+the same for a riff of hammer-ons, pull-offs, slides, fast runs and fast repeated notes (66/66,
+clean and separated).
+
+Real recordings are harder: expect a good draft, with mistakes around ghost notes, very fast
+repeated notes on a sustained tone, and octave doubling. String/fret choices are a playable
+suggestion, not necessarily what the original bassist played. When an imported tab disagrees with
+the auto chart, check the card's "the recording confirms" figure before blaming either: on a real
+song most disagreements were the tab's (notes written an octave off, repeats the recording holds,
+guessed timing).
 
 ## Layout
 
@@ -88,14 +114,19 @@ basslane/
   transcribe.py  bass stem -> note events
   tab.py         notes -> string/fret, standard / drop D choice
   gptab.py       Guitar Pro file -> bass notes on a nominal timeline (repeats unrolled)
-  align.py       tab timeline -> recording (chroma DTW + pluck snapping)
-  pipeline.py    the whole job, chart.json / chart_auto.json, tab import, song metadata
+  asciitab.py    text tab -> the same (repeat marks, timestamps, tuning from the string labels)
+  tablink.py     read a text tab from a web page (Ultimate Guitar, BigBassTabs or any <pre> tab)
+  align.py       tab timeline -> recording (chroma DTW, per-section for timestamped text tabs,
+                 pluck snapping)
+  compare.py     auto chart vs. tab, and each chart vs. the recording
+  pipeline.py    the whole job, chart_auto.json / chart_tab.json / chart.json (active), song metadata
   server.py      FastAPI: /api/songs, /media/<id>/..., serves the built web app
 frontend/        Angular + TypeScript web app (built into frontend/dist)
   src/app/library/    song list, add a song, tab import
   src/app/practice/   practice page: engine.ts (canvas tab, fretboard, timeline, scoring),
                       bass-input.ts (cable input + YIN pitch), video-window.ts (synced video)
-tests/           synthetic song + accuracy check
+tests/           synthetic songs + accuracy, legato, tab alignment and text-tab checks;
+                 compare_with_tab.py reports auto chart vs. imported tab per song
 data/songs/<id>/ source audio, mix/bass/backing wav, chart.json, meta.json (git-ignored)
 ```
 
