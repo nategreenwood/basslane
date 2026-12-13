@@ -1,0 +1,61 @@
+<div class="vw-bar" (pointerdown)="startMove($event)" (dblclick)="resetPlacement()" title="Drag to move · double-click to reset">
+  <span class="vw-title">Video</span>
+  <div class="vw-btns" (pointerdown)="$event.stopPropagation()" (dblclick)="$event.stopPropagation()">
+    <button title="Top left" (click)="snap('tl')">↖</button>
+    <button title="Top right" (click)="snap('tr')">↗</button>
+    <button title="Bottom left" (click)="snap('bl')">↙</button>
+    <button title="Bottom right" (click)="snap('br')">↘</button>
+    <button title="Dock above the tab" [class.on]="s().mode === 'dock'" (click)="toggleDock()">Dock</button>
+    <button title="Size, see-through and sync" [class.on]="showSettings()" (click)="toggleSettings()">⚙</button>
+    <button title="Hide the video (V)" (click)="toggle()">✕</button>
+  </div>
+</div>
+
+@if (showSettings()) {
+  <div class="vw-settings">
+    <label
+      >Size
+      <input type="range" [min]="200" [max]="maxWidth()" step="10" [value]="s().width" (input)="setWidth(+$any($event.target).value)" />
+    </label>
+    <label
+      >See-through
+      <input type="range" min="0.3" max="1" step="0.05" [value]="s().opacity" (input)="setOpacity(+$any($event.target).value)" />
+    </label>
+    <label title="Move the picture earlier or later if it doesn't line up with the sound"
+      >Video sync
+      <input type="range" min="-1000" max="1000" step="10" [value]="s().offsetMs" (input)="setOffset(+$any($event.target).value)" />
+      <span class="vw-val">{{ s().offsetMs }} ms</span>
+    </label>
+  </div>
+}
+
+<div class="vw-screen" [style.height.px]="screenH()">
+  @if (s().visible) {
+    @switch (source().kind) {
+      @case ('youtube') {
+        <youtube-player
+          [videoId]="$any(source()).id"
+          [width]="screenW()"
+          [height]="screenH()"
+          [playerVars]="playerVars"
+          [disableCookies]="true"
+          [disablePlaceholder]="true"
+          (ready)="onReady()"
+          (error)="onError($event)"
+        />
+      }
+      @case ('file') {
+        <video #fileVideo [src]="$any(source()).url" muted playsinline preload="auto" (loadedmetadata)="onFileMeta()"></video>
+      }
+    }
+  }
+  @if (errorText()) {
+    <div class="vw-error">
+      <p>{{ errorText() }}</p>
+      @if (source().kind === 'youtube') {
+        <a [href]="youtubeUrl()" target="_blank" rel="noopener">Watch on YouTube</a>
+      }
+    </div>
+  }
+</div>
+<div class="vw-grip" title="Drag to resize" (pointerdown)="startResize($event)"></div>

@@ -1,0 +1,130 @@
+:host {
+  display: block;
+  max-width: 100%;
+  background: #000;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  overflow: hidden;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+  transition: opacity 0.15s;
+}
+:host(.floating) {
+  position: fixed;
+  z-index: 20;
+}
+:host(.docked) {
+  position: relative;
+  margin: 12px auto 0;
+  box-shadow: none;
+}
+:host(.busy) .vw-screen {
+  pointer-events: none;
+}
+:host(.busy) {
+  user-select: none;
+}
+
+.vw-bar {
+  height: 30px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 4px 0 10px;
+  background: var(--panel-2);
+  cursor: grab;
+  touch-action: none;
+}
+:host(.busy) .vw-bar {
+  cursor: grabbing;
+}
+.vw-title {
+  flex: 1;
+  font-size: 12.5px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+}
+.vw-btns {
+  display: flex;
+  gap: 2px;
+  cursor: default;
+}
+.vw-btns button {
+  padding: 1px 7px;
+  font-size: 12.5px;
+  line-height: 20px;
+  border-radius: 6px;
+  background: transparent;
+  border-color: transparent;
+  color: var(--muted);
+}
+.vw-btns button:hover {
+  color: var(--text);
+  border-color: var(--line);
+}
+.vw-btns button.on {
+  color: var(--accent);
+  background: #12403b;
+}
+
+.vw-settings {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  padding: 8px 10px;
+  background: var(--panel);
+  border-top: 1px solid var(--line);
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.vw-settings label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.vw-settings input[type='range'] {
+  width: 96px;
+  accent-color: var(--accent);
+}
+.vw-val {
+  min-width: 52px;
+  font-variant-numeric: tabular-nums;
+}
+
+.vw-screen {
+  position: relative;
+  background: #000;
+}
+.vw-screen video {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.vw-error {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 16px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--muted);
+  background: rgba(0, 0, 0, 0.85);
+}
+.vw-error p {
+  margin: 0;
+}
+
+.vw-grip {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 18px;
+  height: 18px;
+  cursor: nwse-resize;
+  touch-action: none;
+  background: linear-gradient(135deg, transparent 50%, rgba(255, 255, 255, 0.35) 50%, rgba(255, 255, 255, 0.35) 60%, transparent 60%, transparent 70%, rgba(255, 255, 255, 0.35) 70%, rgba(255, 255, 255, 0.35) 80%, transparent 80%);
+}

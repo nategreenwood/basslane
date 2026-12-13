@@ -1,0 +1,130 @@
+<div class="transport">
+  <button class="primary round" title="Play / pause (Space)" (click)="togglePlay()">{{ playing() ? '❚❚' : '▶' }}</button>
+  <button title="Back 5 s (←)" (click)="skip(-5)">⟲ 5s</button>
+  <button title="Forward 5 s (→)" (click)="skip(5)">5s ⟳</button>
+  <div class="clock">{{ clock() }}</div>
+
+  <label class="ctl"
+    >Speed
+    <select (change)="setSpeed(+$any($event.target).value)">
+      @for (s of speeds; track s) {
+        <option [value]="s" [selected]="s === speed()">{{ s * 100 }}%</option>
+      }
+    </select>
+  </label>
+  <label class="ctl"
+    >Hear
+    <select (change)="setSource($any($event.target).value)">
+      <option value="mix" [selected]="source() === 'mix'">Full song</option>
+      <option value="backing" [selected]="source() === 'backing'">Band, no bass</option>
+      <option value="bass" [selected]="source() === 'bass'">Bass only</option>
+    </select>
+  </label>
+  <label class="ctl"
+    >Volume <input type="range" min="0" max="1" step="0.01" [value]="volume()" (input)="setVolume(+$any($event.target).value)"
+  /></label>
+
+  <div class="loop-ctl">
+    <button title="Loop start at playhead ([)" [class.on]="loopUi().a" (click)="setLoopPoint('a')">A</button>
+    <button title="Loop end at playhead (])" [class.on]="loopUi().b" (click)="setLoopPoint('b')">B</button>
+    <button title="Loop on/off (L)" [class.on]="loopUi().on" (click)="toggleLoop()">Loop</button>
+  </div>
+
+  @if (song()?.video) {
+    <button title="Show or hide the video (V)" [class.on]="videoWindow()?.visible" (click)="videoWindow()?.toggle()">Video</button>
+  }
+
+  @if (song()?.hasTab) {
+    <label class="ctl"
+      >Chart
+      <select (change)="switchChart($any($event.target).value)">
+        <option value="tab" [selected]="chartSource() === 'tab'">The tab</option>
+        <option value="audio" [selected]="chartSource() === 'audio'">Auto chart</option>
+      </select>
+    </label>
+    <label class="ctl" [title]="'Outline the ' + otherChartName() + '\'s notes on the tab'"
+      ><input type="checkbox" [checked]="compareOn()" (change)="toggleCompare($any($event.target).checked)" /> Compare</label
+    >
+  }
+
+  <details class="more">
+    <summary>Display</summary>
+    <label class="ctl"
+      >Zoom <input type="range" min="80" max="500" step="10" [value]="zoom()" (input)="zoom.set(+$any($event.target).value)"
+    /></label>
+    <label class="ctl"
+      >Sync
+      <input type="range" min="-300" max="300" step="5" [value]="offsetMs()" (input)="offsetMs.set(+$any($event.target).value)" />
+      <span>{{ offsetMs() }} ms</span></label
+    >
+    <label class="ctl"
+      ><input type="checkbox" [checked]="showNames()" (change)="showNames.set($any($event.target).checked)" /> Note names</label
+    >
+  </details>
+</div>
+
+<div class="input-bar">
+  <label class="ctl"
+    >Bass input
+    <select (change)="deviceId.set($any($event.target).value)">
+      <option value="" [selected]="deviceId() === ''">Default input</option>
+      @for (d of devices(); track d.id) {
+        <option [value]="d.id" [selected]="d.id === deviceId()">{{ d.label }}</option>
+      }
+    </select>
+  </label>
+  <button [class.on]="connected()" (click)="toggleConnect()">{{ connected() ? 'Disconnect' : 'Connect bass' }}</button>
+  <label class="ctl" title="Plays your bass through the PC. Adds some delay; use wired headphones."
+    ><input type="checkbox" [checked]="monitor()" (change)="setMonitor($any($event.target).checked)" /> Hear my bass</label
+  >
+  <div class="meter" title="Input level"><div [style.width.%]="meter()"></div></div>
+  <div class="tuner">
+    @if (tuner(); as tn) {
+      {{ tn.note }} <span [class.in]="tn.ok" [class.off]="!tn.ok">{{ tn.cents >= 0 ? '+' : '' }}{{ tn.cents }}¢</span>
+    }
+  </div>
+  @if (connected()) {
+    @let st = stats();
+    <div class="score">
+      @if (st.hit + st.miss > 0) {
+        Hit <b>{{ st.hit }}</b>/{{ st.hit + st.miss }} ({{ ((st.hit / (st.hit + st.miss)) * 100).toFixed(0) }}%) · streak
+        <b>{{ st.streak }}</b> · best {{ st.best }}
+      } @else {
+        Play along — notes turn green when you hit them
+      }
+    </div>
+    <button (click)="resetScore()">Reset score</button>
+  }
+</div>
+
+@if (song()?.video; as video) {
+  <app-video-window [source]="video" />
+}
+
+<div class="stage">
+  <canvas #tab class="tab-canvas"></canvas>
+  <div class="now-note">{{ nowNote() }}</div>
+  <canvas #fret class="fret-canvas"></canvas>
+  <canvas
+    #timeline
+    class="timeline"
+    title="Click to jump. Shift-drag to set a loop."
+    (pointerdown)="timelineDown($event)"
+    (pointermove)="timelineMove($event)"
+    (pointerup)="timelineUp()"
+  ></canvas>
+</div>
+@if (compareOn() && song()?.compare; as c) {
+  <p class="compare-note">
+    Dashed outlines: the {{ otherChartName() }}. The auto chart has {{ (c.found * 100).toFixed(0) }}% of the tab's
+    notes{{ c.foundHeard != null ? ' (' + (c.foundHeard * 100).toFixed(0) + '% of those the recording confirms)' : '' }}; notes that match the recording: tab {{ ((song()?.agreeTab ?? 0) * 100).toFixed(0) }}%, auto chart
+    {{ ((song()?.agreeAuto ?? 0) * 100).toFixed(0) }}%.
+  </p>
+}
+<p class="fine keys">
+  Space play/pause · ← → seek · [ ] loop points · L loop · Shift-drag on the timeline to loop a section
+  @if (song()?.video) {
+    · V video · drag the video's title bar to move it, its corner to resize
+  }
+</p>
+<audio #audio preload="auto" (play)="playing.set(true)" (pause)="playing.set(false)"></audio>
