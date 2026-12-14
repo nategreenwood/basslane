@@ -4,7 +4,8 @@
    grid, plus a "silence" channel on both, so rests line up with quiet parts.
 2. Dynamic time warping finds the best monotone match; the tab may cover only part of the audio
    (an intro the tab skips, a fade-out). It's tried at a few transpositions to catch recordings
-   tuned down (or up) relative to the tab.
+   tuned down (or up) relative to the tab. align_tab_best runs it with two step weightings
+   (EVEN / PER_TAB_FRAME) and keeps the placement whose notes match the recording best.
 3. Notes are snapped to detected plucks; the per-note corrections are interpolated so beats and
    bar lines between notes move with them.
 """
