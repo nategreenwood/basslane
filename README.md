@@ -175,6 +175,9 @@ uv run python -m basslane --no-browser
 cd frontend; npm start
 ```
 
+Code style is Prettier's (`frontend/.prettierrc`): `npm run format` tidies `src`, and CI fails a pull
+request whose files aren't formatted (`npm run format:check`).
+
 `npm start` serves the app with live reload on http://localhost:4200 and forwards `/api` and
 `/media` to the Python server on port 8790.
 

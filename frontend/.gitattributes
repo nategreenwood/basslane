@@ -1,0 +1,2 @@
+# Prettier writes LF; keep working copies LF on Windows too, so a local format check matches CI.
+* text=auto eol=lf

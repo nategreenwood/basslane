@@ -15,7 +15,15 @@ export interface VideoSettings {
 }
 
 const STORE_KEY = 'basslane.video';
-const DEFAULTS: VideoSettings = { visible: true, mode: 'float', x: -1, y: -1, width: 400, opacity: 1, offsetMs: 0 };
+const DEFAULTS: VideoSettings = {
+  visible: true,
+  mode: 'float',
+  x: -1,
+  y: -1,
+  width: 400,
+  opacity: 1,
+  offsetMs: 0,
+};
 const MARGIN = 16;
 const TOP_MIN = 64; // keep clear of the top bar
 const BAR_H = 30; // the window's own title bar
@@ -90,7 +98,9 @@ export class VideoWindow {
   protected readonly errorText = signal('');
   protected readonly screenW = computed(() => this.s().width - 2); // inside the 1px border
   protected readonly screenH = computed(() => Math.round((this.screenW() * 9) / 16));
-  protected readonly maxWidth = computed(() => Math.max(MIN_W, Math.floor(window.innerWidth - 2 * MARGIN)));
+  protected readonly maxWidth = computed(() =>
+    Math.max(MIN_W, Math.floor(window.innerWidth - 2 * MARGIN)),
+  );
   protected readonly playerVars: YT.PlayerVars = {
     controls: 0, // BassLane's own transport drives the video
     disablekb: 1,
@@ -189,7 +199,11 @@ export class VideoWindow {
     this.track(ev, 'resize', (e) => this.setWidth(startW + (e.clientX - startX)));
   }
 
-  private track(ev: PointerEvent, kind: 'move' | 'resize', onMove: (e: PointerEvent) => void): void {
+  private track(
+    ev: PointerEvent,
+    kind: 'move' | 'resize',
+    onMove: (e: PointerEvent) => void,
+  ): void {
     ev.preventDefault();
     const target = ev.currentTarget as HTMLElement;
     target.setPointerCapture(ev.pointerId);
@@ -235,7 +249,9 @@ export class VideoWindow {
   }
 
   protected onError(ev: YT.OnErrorEvent): void {
-    this.errorText.set(YT_ERRORS[ev.data as number] || `The video couldn't be played (YouTube error ${ev.data}).`);
+    this.errorText.set(
+      YT_ERRORS[ev.data as number] || `The video couldn't be played (YouTube error ${ev.data}).`,
+    );
   }
 
   protected youtubeUrl(): string {
@@ -318,7 +334,11 @@ export class VideoWindow {
     } else {
       if (state === 1 || state === 3) p.pauseVideo();
       // seeking an unstarted or cued video would start it; leave the poster frame until playback begins
-      if ((state === 2 || state === 1 || state === 3) && Math.abs(vt - target) > 0.1 && now - this.lastSeek > 200) {
+      if (
+        (state === 2 || state === 1 || state === 3) &&
+        Math.abs(vt - target) > 0.1 &&
+        now - this.lastSeek > 200
+      ) {
         p.seekTo(target, true);
         this.lastSeek = now;
       }

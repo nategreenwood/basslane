@@ -71,5 +71,8 @@ jobs:
 
       - run: npm ci
 
+      - name: Formatting (Prettier)
+        run: npm run format:check
+
       # Production build: compiles every template and type-checks with strict TypeScript.
       - run: npx ng build

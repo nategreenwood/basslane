@@ -1,4 +1,13 @@
-import { AfterViewInit, Component, ElementRef, OnDestroy, inject, input, signal, viewChild } from '@angular/core';
+import {
+  AfterViewInit,
+  Component,
+  ElementRef,
+  OnDestroy,
+  inject,
+  input,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { Router } from '@angular/router';
 import { Api } from '../api.service';
 import { clockTime, noteName } from '../format';
@@ -9,7 +18,8 @@ import { PracticeEngine, Stats } from './engine';
 import { VideoWindow } from './video-window';
 
 const SPEEDS = [0.5, 0.6, 0.7, 0.8, 0.9, 1];
-const sameStats = (a: Stats, b: Stats) => a.hit === b.hit && a.miss === b.miss && a.streak === b.streak && a.best === b.best;
+const sameStats = (a: Stats, b: Stats) =>
+  a.hit === b.hit && a.miss === b.miss && a.streak === b.streak && a.best === b.best;
 
 @Component({
   selector: 'app-practice',
@@ -42,7 +52,10 @@ export class Practice implements AfterViewInit, OnDestroy {
   protected readonly zoom = signal(220);
   protected readonly offsetMs = signal(0);
   protected readonly showNames = signal(false);
-  protected readonly loopUi = signal({ a: false, b: false, on: false }, { equal: (x, y) => x.a === y.a && x.b === y.b && x.on === y.on });
+  protected readonly loopUi = signal(
+    { a: false, b: false, on: false },
+    { equal: (x, y) => x.a === y.a && x.b === y.b && x.on === y.on },
+  );
 
   protected readonly devices = signal<{ id: string; label: string }[]>([]);
   protected readonly deviceId = signal(localStorage.getItem('basslane.input') || '');
@@ -52,7 +65,10 @@ export class Practice implements AfterViewInit, OnDestroy {
   protected readonly tuner = signal<{ note: string; cents: number; ok: boolean } | null>(null, {
     equal: (a, b) => a?.note === b?.note && a?.cents === b?.cents,
   });
-  protected readonly stats = signal<Stats>({ hit: 0, miss: 0, streak: 0, best: 0 }, { equal: sameStats });
+  protected readonly stats = signal<Stats>(
+    { hit: 0, miss: 0, streak: 0, best: 0 },
+    { equal: sameStats },
+  );
   protected readonly clock = signal('0:00 / 0:00');
   protected readonly nowNote = signal('');
 
@@ -95,15 +111,31 @@ export class Practice implements AfterViewInit, OnDestroy {
   /** Show `chart`, keeping the loop and the playhead. */
   private useChart(chart: Chart): void {
     const song = this.song()!;
-    const source = chart.source === 'tab' ? `from tab${chart.tabTrack ? ` (${chart.tabTrack})` : ''}` : 'auto chart';
+    const source =
+      chart.source === 'tab'
+        ? `from tab${chart.tabTrack ? ` (${chart.tabTrack})` : ''}`
+        : 'auto chart';
     const tuning = `${(chart.tuning.name || 'Standard').toLowerCase()} tuning ${chart.tuning.names.join(' ')}`;
     this.header.show(
       chart.title || song.title,
-      [chart.artist, source, `${Math.round(chart.tempo)} BPM`, `${chart.notes.length} notes`, tuning].filter(Boolean).join(' · '),
+      [
+        chart.artist,
+        source,
+        `${Math.round(chart.tempo)} BPM`,
+        `${chart.notes.length} notes`,
+        tuning,
+      ]
+        .filter(Boolean)
+        .join(' · '),
     );
     const loop = this.engine?.loop;
     const ghost = this.engine?.ghost ?? null;
-    const engine = new PracticeEngine(chart, this.tabRef().nativeElement, this.fretRef().nativeElement, this.timelineRef().nativeElement);
+    const engine = new PracticeEngine(
+      chart,
+      this.tabRef().nativeElement,
+      this.fretRef().nativeElement,
+      this.timelineRef().nativeElement,
+    );
     if (loop) engine.loop = loop;
     engine.ghost = ghost;
     engine.resize();
@@ -114,7 +146,10 @@ export class Practice implements AfterViewInit, OnDestroy {
   protected async switchChart(source: ChartSource): Promise<void> {
     const id = this.id();
     try {
-      const [chart, song] = await Promise.all([this.api.chart(id, source), this.api.setChart(id, source)]);
+      const [chart, song] = await Promise.all([
+        this.api.chart(id, source),
+        this.api.setChart(id, source),
+      ]);
       this.song.set(song);
       this.chartSource.set(source);
       if (this.engine) this.engine.ghost = null;
@@ -255,7 +290,14 @@ export class Practice implements AfterViewInit, OnDestroy {
 
   protected timelineUp(): void {
     const loop = this.engine?.loop;
-    if (this.drag && !('seek' in this.drag) && loop && loop.a != null && loop.b != null && loop.b - loop.a > 0.3) {
+    if (
+      this.drag &&
+      !('seek' in this.drag) &&
+      loop &&
+      loop.a != null &&
+      loop.b != null &&
+      loop.b - loop.a > 0.3
+    ) {
       loop.on = true;
       this.seek(loop.a);
     }
@@ -267,7 +309,8 @@ export class Practice implements AfterViewInit, OnDestroy {
   protected onKey(e: KeyboardEvent): void {
     if (!this.chart) return;
     const el = e.target as HTMLElement;
-    if (el.matches?.('input, select, textarea') && (el as HTMLInputElement).type !== 'range') return;
+    if (el.matches?.('input, select, textarea') && (el as HTMLInputElement).type !== 'range')
+      return;
     const k = e.key;
     if (k === ' ') {
       e.preventDefault();
@@ -320,8 +363,12 @@ export class Practice implements AfterViewInit, OnDestroy {
     } catch {
       return;
     }
-    const current = this.input.active ? this.input.stream?.getAudioTracks()[0]?.getSettings().deviceId : this.deviceId();
-    this.devices.set(devices.map((d, i) => ({ id: d.deviceId, label: d.label || `Input ${i + 1}` })));
+    const current = this.input.active
+      ? this.input.stream?.getAudioTracks()[0]?.getSettings().deviceId
+      : this.deviceId();
+    this.devices.set(
+      devices.map((d, i) => ({ id: d.deviceId, label: d.label || `Input ${i + 1}` })),
+    );
     const cable = devices.find((d) => /rocksmith|real ?tone|guitar/i.test(d.label));
     if (current && devices.some((d) => d.deviceId === current)) this.deviceId.set(current);
     else if (cable) this.deviceId.set(cable.deviceId);
@@ -352,14 +399,19 @@ export class Practice implements AfterViewInit, OnDestroy {
     if (!engine) return;
     const loop = engine.loop;
     const at = this.audioTime();
-    if (loop.on && loop.a != null && loop.b != null && loop.b > loop.a && at >= loop.b) this.seek(loop.a);
+    if (loop.on && loop.a != null && loop.b != null && loop.b > loop.a && at >= loop.b)
+      this.seek(loop.a);
     const t = at - this.offsetMs() / 1000;
     if (this.input.active) {
       const det = this.input.read();
       engine.detected = det;
       if (!this.audio.paused) engine.judge(t - this.input.lag(), det);
       this.meter.set(Math.max(0, Math.min(100, ((det.level + 60) / 60) * 100)));
-      this.tuner.set(det.midi != null ? { note: noteName(det.midi), cents: det.cents, ok: Math.abs(det.cents) <= 10 } : null);
+      this.tuner.set(
+        det.midi != null
+          ? { note: noteName(det.midi), cents: det.cents, ok: Math.abs(det.cents) <= 10 }
+          : null,
+      );
       this.stats.set({ ...engine.stats });
     } else {
       engine.detected = null;

@@ -60,7 +60,11 @@ export function yin(buf: Float32Array, sr: number, threshold = 0.15): number {
 }
 
 /** Pitch-analyse one buffer; `last` carries the frame-to-frame stability state. */
-export function analyse(buf: Float32Array, sr: number, last: Stability = { midi: null, count: 0 }): Detection {
+export function analyse(
+  buf: Float32Array,
+  sr: number,
+  last: Stability = { midi: null, count: 0 },
+): Detection {
   let sq = 0;
   for (let i = 0; i < buf.length; i++) sq += buf[i] * buf[i];
   const level = 10 * Math.log10(sq / buf.length + 1e-12);
@@ -77,7 +81,13 @@ export function analyse(buf: Float32Array, sr: number, last: Stability = { midi:
     last.midi = midi;
     last.count = 1;
   }
-  return { level, freq, midi, cents: Math.round((m - midi) * 100), stable: last.count >= 2 ? midi : null };
+  return {
+    level,
+    freq,
+    midi,
+    cents: Math.round((m - midi) * 100),
+    stable: last.count >= 2 ? midi : null,
+  };
 }
 
 export class BassInput {
