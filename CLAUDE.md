@@ -1,0 +1,1 @@
+- Pass `--rebuild` to `python -m basslane` to force the web app rebuild.
