@@ -125,7 +125,12 @@ D.S./coda jumps aren't followed yet.
 line (exact notes, ±60 ms): 100% note F1 on a clean bass track and from the full mix after
 separation, with tuning offsets of ±40 cents handled. `uv run python -m tests.check_legato` does
 the same for a riff of hammer-ons, pull-offs, slides, fast runs and fast repeated notes (66/66,
-clean and separated).
+clean and separated). Each check exits with an error when it drops below its pass mark (95%).
+
+GitHub Actions runs the checks that don't need Demucs (`check_text_tab`, `check_tab_alignment`,
+`check_accuracy --fast`, `check_legato`) and builds the web app on every pull request; `master`
+only accepts pull requests that pass. Run the separation checks (`check_accuracy` without
+`--fast`, `check_legato --mix`) locally before changing `separate.py` or the transcriber.
 
 Real recordings are harder: expect a good draft, with mistakes around ghost notes, very fast
 repeated notes on a sustained tone, and octave doubling. String/fret choices are a playable
