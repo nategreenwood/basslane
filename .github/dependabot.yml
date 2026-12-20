@@ -17,10 +17,15 @@ updates:
     schedule:
       interval: weekly
     groups:
-      angular:
-        patterns: ["@angular/*"]
       web:
         update-types: [minor, patch]
+    ignore:
+      # Angular's major versions move together with TypeScript (each Angular release accepts only one
+      # TypeScript minor, e.g. 22 needs >=6.0 <6.1): upgrade both with `ng update`, not one at a time.
+      - dependency-name: "@angular/*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: typescript
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
 
   - package-ecosystem: github-actions
     directory: /
