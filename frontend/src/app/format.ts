@@ -5,7 +5,8 @@ export const NOTE_NAMES = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G�
 export const noteName = (m: number): string => NOTE_NAMES[m % 12] + (Math.floor(m / 12) - 1);
 
 /** 83.4 -> "1:23" */
-export const clockTime = (s: number): string => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+export const clockTime = (s: number): string =>
+  `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
 /** Song length for cards; empty when unknown. */
 export const duration = (s?: number): string =>
@@ -17,7 +18,10 @@ const ARTIST_SEPARATOR = /\s[-–—|]\s/; // "Artist - Song": the uploader may 
 const cleanTitle = (t: string): string =>
   t
     .replace(/[([{][^)\]}]*[)\]}]/g, ' ')
-    .replace(/\b(official|music|lyric|lyrics|video|audio|visualizer|hd|hq|4k|remaster(ed)?|live)\b/gi, ' ')
+    .replace(
+      /\b(official|music|lyric|lyrics|video|audio|visualizer|hd|hq|4k|remaster(ed)?|live)\b/gi,
+      ' ',
+    )
     .replace(/[-–—|:]+/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
@@ -26,7 +30,11 @@ const cleanTitle = (t: string): string =>
 export function searchTerms(song: Pick<Song, 'title' | 'artist'>): string {
   const title = String(song.title || '');
   const t = cleanTitle(title);
-  if (!ARTIST_SEPARATOR.test(title) && song.artist && !t.toLowerCase().includes(song.artist.toLowerCase()))
+  if (
+    !ARTIST_SEPARATOR.test(title) &&
+    song.artist &&
+    !t.toLowerCase().includes(song.artist.toLowerCase())
+  )
     return `${song.artist} ${t}`;
   return t;
 }

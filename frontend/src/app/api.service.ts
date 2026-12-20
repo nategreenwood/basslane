@@ -21,7 +21,8 @@ export class Api {
 
   /** The active chart, or a specific one: the auto chart or the imported tab. */
   async chart(id: string, which: 'active' | ChartSource = 'active'): Promise<Chart> {
-    const file = which === 'active' ? 'chart.json' : which === 'tab' ? 'chart_tab.json' : 'chart_auto.json';
+    const file =
+      which === 'active' ? 'chart.json' : which === 'tab' ? 'chart_tab.json' : 'chart_auto.json';
     // Charts are rewritten in place (Retry, switching charts), and the server sends no cache headers,
     // so always revalidate: an unchanged file comes back as a cheap 304.
     const chart = await this.req<Chart>(`/media/${id}/${file}`, { cache: 'no-cache' });

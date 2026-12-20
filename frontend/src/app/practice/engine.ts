@@ -33,13 +33,24 @@ function rgba(hex: string, a: number): string {
   return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`;
 }
 
-function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number): void {
+function roundRect(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number,
+): void {
   ctx.beginPath();
   ctx.roundRect(x, y, w, h, Math.min(r, h / 2, w / 2));
 }
 
 /** index of the first element with key(el) >= value */
-export function lowerBound<T>(arr: readonly T[], value: number, key: (x: T) => number = (x) => x as number): number {
+export function lowerBound<T>(
+  arr: readonly T[],
+  value: number,
+  key: (x: T) => number = (x) => x as number,
+): number {
   let lo = 0,
     hi = arr.length;
   while (lo < hi) {
@@ -106,12 +117,17 @@ export class PracticeEngine {
   judge(t: number, det: Detection): void {
     const notes = this.chart.notes;
     const s = this.stats;
-    for (let i = lowerBound(notes, t - 2, (n) => n.t); i < notes.length && notes[i].t - EARLY_S <= t; i++) {
+    for (
+      let i = lowerBound(notes, t - 2, (n) => n.t);
+      i < notes.length && notes[i].t - EARLY_S <= t;
+      i++
+    ) {
       const n = notes[i];
       if (n.t < this.judgeFrom || this.results.has(i)) continue;
       const end = n.t + Math.max(LATE_S, Math.min(n.d, 0.4));
       // octave slips are a detector artefact on bass, not a player mistake
-      const match = det.stable != null && (det.stable === n.midi || Math.abs(det.stable - n.midi) === 12);
+      const match =
+        det.stable != null && (det.stable === n.midi || Math.abs(det.stable - n.midi) === 12);
       if (match) {
         this.results.set(i, 'hit');
         s.hit++;
@@ -172,7 +188,12 @@ export class PracticeEngine {
     const { a, b, on } = this.loop;
     if (a != null && b != null && b > a) {
       ctx.fillStyle = on ? 'rgba(45,212,191,.08)' : 'rgba(255,255,255,.04)';
-      ctx.fillRect(Math.max(labelW, xOf(a)), top - 6, xOf(b) - Math.max(labelW, xOf(a)), H - top - bottom + 12);
+      ctx.fillRect(
+        Math.max(labelW, xOf(a)),
+        top - 6,
+        xOf(b) - Math.max(labelW, xOf(a)),
+        H - top - bottom + 12,
+      );
     }
 
     // beat and bar lines
@@ -220,7 +241,11 @@ export class PracticeEngine {
       ctx.lineWidth = 1.5;
       ctx.font = '600 11px Segoe UI, sans-serif';
       ctx.textAlign = 'left';
-      for (let i = lowerBound(ghost, t0 - 4, (n) => n.t); i < ghost.length && ghost[i].t <= t1; i++) {
+      for (
+        let i = lowerBound(ghost, t0 - 4, (n) => n.t);
+        i < ghost.length && ghost[i].t <= t1;
+        i++
+      ) {
         const n = ghost[i];
         if (n.string >= this.nStr || n.t + n.d < t0) continue;
         const x = xOf(n.t),
@@ -299,7 +324,8 @@ export class PracticeEngine {
     const wire = (f: number) => nutX + ((1 - Math.pow(2, -f / 12)) / span) * (endX - nutX);
     const top = 18,
       boardH = H - top - 30;
-    const yOf = (s: number) => top + boardH * (0.13 + (this.nStr - 1 - s) * (0.74 / Math.max(1, this.nStr - 1)));
+    const yOf = (s: number) =>
+      top + boardH * (0.13 + (this.nStr - 1 - s) * (0.74 / Math.max(1, this.nStr - 1)));
     const xOfFret = (f: number) => (f === 0 ? nutX / 2 + 12 : (wire(f - 1) + wire(f)) / 2);
     return { nutX, endX, wire, top, boardH, yOf, xOfFret };
   }
@@ -347,7 +373,11 @@ export class PracticeEngine {
     // which notes matter now
     let current: Note | null = null;
     const upcoming: Note[] = [];
-    for (let i = lowerBound(notes, t - 4, (n) => n.t); i < notes.length && notes[i].t < t + 4; i++) {
+    for (
+      let i = lowerBound(notes, t - 4, (n) => n.t);
+      i < notes.length && notes[i].t < t + 4;
+      i++
+    ) {
       const n = notes[i];
       if (n.t <= t && t < n.t + Math.max(n.d, 0.12)) current = n;
       else if (n.t > t && upcoming.length < 4) upcoming.push(n);
@@ -467,7 +497,12 @@ export class PracticeEngine {
         rowH = c.height / (this.nStr + 1);
       for (const n of this.chart.notes) {
         cx.fillStyle = rgba(this.color(n.string), 0.75);
-        cx.fillRect(n.t * sx, rowH * (0.5 + (this.nStr - 1 - n.string)), Math.max(1, n.d * sx), rowH * 0.7);
+        cx.fillRect(
+          n.t * sx,
+          rowH * (0.5 + (this.nStr - 1 - n.string)),
+          Math.max(1, n.d * sx),
+          rowH * 0.7,
+        );
       }
       this.timelineCache = c;
     }

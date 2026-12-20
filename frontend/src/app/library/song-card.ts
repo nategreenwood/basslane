@@ -12,7 +12,10 @@ const pct = (x: number | null | undefined) => (x == null ? '–' : `${Math.round
   host: { class: 'song' },
   template: `
     @let s = song();
-    <div class="thumb" [style.background-image]="s.thumbnail ? 'url(' + s.thumbnail + ')' : null"></div>
+    <div
+      class="thumb"
+      [style.background-image]="s.thumbnail ? 'url(' + s.thumbnail + ')' : null"
+    ></div>
     <div class="body">
       <div class="title">{{ s.title }}</div>
       <div class="meta">{{ meta() }}</div>
@@ -46,13 +49,25 @@ const pct = (x: number | null | undefined) => (x == null ? '–' : `${Math.round
           <div class="tab-box">
             <div class="seg" role="group" aria-label="Chart to practise with">
               <span>Practise with:</span>
-              <button [class.on]="s.chartSource === 'tab'" (click)="useChart('tab')">The tab</button>
-              <button [class.on]="s.chartSource !== 'tab'" (click)="useChart('audio')">Auto chart</button>
+              <button [class.on]="s.chartSource === 'tab'" (click)="useChart('tab')">
+                The tab
+              </button>
+              <button [class.on]="s.chartSource !== 'tab'" (click)="useChart('audio')">
+                Auto chart
+              </button>
             </div>
             @if (s.compare; as c) {
-              <div class="compare" title="Notes count as the same when they start within 80 ms of each other">
-                The auto chart has <b>{{ pct(c.found) }}</b> of the tab's {{ c.refNotes }} notes@if (c.foundHeard != null) {
-                  (<b>{{ pct(c.foundHeard) }}</b> of the {{ c.heardNotes }} the recording confirms)};
+              <div
+                class="compare"
+                title="Notes count as the same when they start within 80 ms of each other"
+              >
+                <!-- Each ";" is glued to a word, so how the formatter breaks lines can't add a space before it. -->
+                The auto chart has <b>{{ pct(c.found) }}</b> of the tab's {{ c.refNotes }} notes{{
+                  c.foundHeard == null ? ';' : ''
+                }}
+                @if (c.foundHeard != null) {
+                  (<b>{{ pct(c.foundHeard) }}</b> of the {{ c.heardNotes }} the recording confirms);
+                }
                 {{ pct(c.extra) }} of its {{ c.testNotes }} notes aren't in the tab.
                 @if (s.agreeTab != null) {
                   <br />Notes that match the recording: tab <b>{{ pct(s.agreeTab) }}</b>, auto chart
@@ -62,7 +77,8 @@ const pct = (x: number | null | undefined) => (x == null ? '–' : `${Math.round
             }
             @if (s.tabVersions && s.tabVersions.length > 1) {
               <div class="versions">
-                Tried {{ s.tabVersions.length }} versions and kept the one that fits this recording best:
+                Tried {{ s.tabVersions.length }} versions and kept the one that fits this recording
+                best:
                 <ul>
                   @for (v of s.tabVersions; track v.url) {
                     <li [class.kept]="v.url === s.tabUrl">
@@ -89,12 +105,31 @@ const pct = (x: number | null | undefined) => (x == null ? '–' : `${Math.round
 
         <div class="tab-row">
           <span>{{ s.hasTab ? 'Replace tab:' : 'Find tab:' }}</span>
-          <a [href]="guitarProTabs()" target="_blank" rel="noopener" title="Guitar Pro files: copy the song page's address into 'Tab from a link'">GuitarProTabs</a>
-          <a [href]="bigBassTabs()" target="_blank" rel="noopener" title="Free text bass tabs: copy a tab page's address into 'Tab from a link'">BigBassTabs</a>
-          <button class="link-btn" [class.active]="linkOpen()" (click)="linkOpen.set(!linkOpen())">Tab from a link</button>
+          <a
+            [href]="guitarProTabs()"
+            target="_blank"
+            rel="noopener"
+            title="Guitar Pro files: copy the song page's address into 'Tab from a link'"
+            >GuitarProTabs</a
+          >
+          <a
+            [href]="bigBassTabs()"
+            target="_blank"
+            rel="noopener"
+            title="Free text bass tabs: copy a tab page's address into 'Tab from a link'"
+            >BigBassTabs</a
+          >
+          <button class="link-btn" [class.active]="linkOpen()" (click)="linkOpen.set(!linkOpen())">
+            Tab from a link
+          </button>
           <label class="link-btn" title="Guitar Pro file (.gp5, .gp4, .gp3)"
             >Guitar Pro file
-            <input type="file" accept=".gp5,.gp4,.gp3,.gp,.gpx" hidden (change)="importFile($event)" />
+            <input
+              type="file"
+              accept=".gp5,.gp4,.gp3,.gp,.gpx"
+              hidden
+              (change)="importFile($event)"
+            />
           </label>
         </div>
 
@@ -106,7 +141,9 @@ const pct = (x: number | null | undefined) => (x == null ? '–' : `${Math.round
               [value]="linkUrl()"
               (input)="linkUrl.set($any($event.target).value)"
             />
-            <button type="submit" class="primary" [disabled]="!linkUrl().trim()">Use this tab</button>
+            <button type="submit" class="primary" [disabled]="!linkUrl().trim()">
+              Use this tab
+            </button>
           </form>
           <details class="paste">
             <summary>…or paste the tab text</summary>
@@ -119,10 +156,10 @@ const pct = (x: number | null | undefined) => (x == null ? '–' : `${Math.round
             <button [disabled]="!pasted().trim()" (click)="submitText()">Use pasted tab</button>
           </details>
           <p class="fine">
-            A GuitarProTabs song page: BassLane downloads the most popular versions that have a bass track (up to
-            4), lines each up with this recording and keeps the best fit. Or a text bass tab from a public page
-            (BigBassTabs, Ultimate Guitar "Bass Tabs" and most sites that show the tab as plain text). The auto chart is
-            kept too.
+            A GuitarProTabs song page: BassLane downloads the most popular versions that have a bass
+            track (up to 4), lines each up with this recording and keeps the best fit. Or a text
+            bass tab from a public page (BigBassTabs, Ultimate Guitar "Bass Tabs" and most sites
+            that show the tab as plain text). The auto chart is kept too.
           </p>
         }
       }
@@ -145,20 +182,34 @@ export class SongCard {
 
   protected readonly meta = computed(() => {
     const s = this.song();
-    return [s.artist, duration(s.duration), s.tempo ? `${Math.round(s.tempo)} BPM` : '', s.noteCount ? `${s.noteCount} notes` : '']
+    return [
+      s.artist,
+      duration(s.duration),
+      s.tempo ? `${Math.round(s.tempo)} BPM` : '',
+      s.noteCount ? `${s.noteCount} notes` : '',
+    ]
       .filter(Boolean)
       .join(' · ');
   });
 
   protected readonly chartLine = computed(() => {
     const s = this.song();
-    if (s.chartSource !== 'tab') return s.hasTab ? 'Chart: worked out from the audio (tab kept)' : 'Chart: worked out from the audio';
+    if (s.chartSource !== 'tab')
+      return s.hasTab
+        ? 'Chart: worked out from the audio (tab kept)'
+        : 'Chart: worked out from the audio';
     const from = s.tabLabel || s.tabTrackName;
     const parts = [`Chart: tab${from ? ` from ${from}` : ''}`];
     if (s.tabMatch != null) parts.push(`${pct(s.tabMatch)} of notes locked to a pluck`);
     const n = Math.abs(s.tabShift || 0);
-    if (n) parts.push(`recording is ${n} semitone${n > 1 ? 's' : ''} ${s.tabShift! < 0 ? 'lower' : 'higher'} than the tab`);
-    if (s.tabOffset) parts.push(`the tab's timestamps are ${Math.abs(Math.round(s.tabOffset))} s ${s.tabOffset > 0 ? 'later' : 'earlier'} in this recording`);
+    if (n)
+      parts.push(
+        `recording is ${n} semitone${n > 1 ? 's' : ''} ${s.tabShift! < 0 ? 'lower' : 'higher'} than the tab`,
+      );
+    if (s.tabOffset)
+      parts.push(
+        `the tab's timestamps are ${Math.abs(Math.round(s.tabOffset))} s ${s.tabOffset > 0 ? 'later' : 'earlier'} in this recording`,
+      );
     return parts.join(', ');
   });
 
@@ -172,7 +223,8 @@ export class SongCard {
   }
 
   protected useChart(source: ChartSource): void {
-    if ((this.song().chartSource === 'tab') !== (source === 'tab')) this.run(this.api.setChart(this.song().id, source));
+    if ((this.song().chartSource === 'tab') !== (source === 'tab'))
+      this.run(this.api.setChart(this.song().id, source));
   }
 
   protected importFile(ev: Event): void {
@@ -199,6 +251,7 @@ export class SongCard {
   }
 
   protected remove(): void {
-    if (confirm(`Delete "${this.song().title}" and its audio from this PC?`)) this.run(this.api.remove(this.song().id));
+    if (confirm(`Delete "${this.song().title}" and its audio from this PC?`))
+      this.run(this.api.remove(this.song().id));
   }
 }
