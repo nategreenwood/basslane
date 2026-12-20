@@ -35,6 +35,15 @@ def by_kind(truth: list[dict], est: list[dict], tol: float = 0.06) -> dict[str, 
     return {k: f"{ok[k]}/{total[k]}" for k in total}
 
 
+# Pass marks, a little under today's results, so a real regression exits non-zero (CI relies on it).
+PASS_F1 = 0.95
+
+
+def require_f1(result: dict, what: str) -> None:
+    if result["note_f1"] < PASS_F1:
+        raise SystemExit(f"FAIL {what}: note F1 {result['note_f1']} is below {PASS_F1}")
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--mix", action="store_true")
@@ -45,15 +54,19 @@ def main() -> None:
         tmp = Path(tmp)
         sf.write(tmp / "bass.wav", bass, SR)
         est, _ = transcribe_bass(tmp / "bass.wav")
-        print("clean stem:", score(truth, est))
+        clean = score(truth, est)
+        print("clean stem:", clean)
         print("  right note at the right time, by kind:", by_kind(truth, est))
+        require_f1(clean, "clean stem")
         if args.mix:
             from basslane.separate import separate_bass
 
             sf.write(tmp / "mix.wav", mix.T, SR, subtype="PCM_16")
             separate_bass(tmp / "mix.wav", tmp / "sep.wav", tmp / "backing.wav")
             est, _ = transcribe_bass(tmp / "sep.wav")
-            print("separated from mix:", score(truth, est))
+            separated = score(truth, est)
+            print("separated from mix:", separated)
+            require_f1(separated, "separated from mix")
             print("  right note at the right time, by kind:", by_kind(truth, est))
 
 

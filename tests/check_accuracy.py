@@ -42,6 +42,15 @@ def score(truth: list[dict], est: list[dict], tol: float = 0.06) -> dict:
     }
 
 
+# Pass marks, a little under today's results, so a real regression exits non-zero (CI relies on it).
+PASS_F1 = 0.95
+
+
+def require_f1(result: dict, what: str) -> None:
+    if result["note_f1"] < PASS_F1:
+        raise SystemExit(f"FAIL {what}: note F1 {result['note_f1']} is below {PASS_F1}")
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--fast", action="store_true")
@@ -56,12 +65,16 @@ def main() -> None:
 
         t0 = time.time()
         est, _ = transcribe_bass(tmp / "bass_clean.wav")
-        print(f"clean bass stem   ({time.time() - t0:.1f}s):", score(truth, est))
+        clean = score(truth, est)
+        print(f"clean bass stem   ({time.time() - t0:.1f}s):", clean)
+        require_f1(clean, "clean bass stem")
 
         _, sharp = render(truth, detune_cents=40)
         sf.write(tmp / "bass_sharp.wav", sharp, SR)
         est_sharp, cents = transcribe_bass(tmp / "bass_sharp.wav")
-        print(f"clean, 40 cents sharp (detected {cents:+d}):", score(truth, est_sharp))
+        sharp_score = score(truth, est_sharp)
+        print(f"clean, 40 cents sharp (detected {cents:+d}):", sharp_score)
+        require_f1(sharp_score, "40 cents sharp")
 
         if not args.fast:
             from basslane.separate import separate_bass
@@ -70,7 +83,9 @@ def main() -> None:
             dev = separate_bass(tmp / "mix.wav", tmp / "bass.wav", tmp / "backing.wav")
             t_sep = time.time() - t0
             est, _ = transcribe_bass(tmp / "bass.wav")
-            print(f"separated from mix ({dev}, separation {t_sep:.1f}s):", score(truth, est))
+            separated = score(truth, est)
+            print(f"separated from mix ({dev}, separation {t_sep:.1f}s):", separated)
+            require_f1(separated, "separated from mix")
 
         assign_tab(est)
         frets = [n["fret"] for n in est]

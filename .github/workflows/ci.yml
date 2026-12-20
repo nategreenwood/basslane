@@ -1,0 +1,75 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  python:
+    name: Python checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: astral-sh/setup-uv@v10
+        with:
+          python-version: "3.12"
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+
+      # The locked versions of everything except torch, torchaudio, Demucs and the CUDA wheels (several
+      # GB, Linux-only so a Windows run never shows them). The checks that need separation stay local
+      # (see README). --locked fails if uv.lock is out of date with pyproject.toml.
+      - name: Install dependencies (no torch or Demucs)
+        run: |
+          uv export --locked --no-hashes --no-emit-project --no-header --no-annotate \
+            | grep -vE '^(torch|torchaudio|demucs|triton)[=; ]|^(nvidia|cuda)-' > "$RUNNER_TEMP/requirements.txt"
+          uv venv
+          uv pip install --no-deps -r "$RUNNER_TEMP/requirements.txt"
+
+      - name: Byte-compile
+        run: .venv/bin/python -m compileall -q basslane tests
+
+      - name: Text tab parser
+        run: .venv/bin/python -m tests.check_text_tab
+
+      - name: Guitar Pro tab alignment
+        run: .venv/bin/python -m tests.check_tab_alignment
+
+      - name: Transcription accuracy (clean stem)
+        run: .venv/bin/python -m tests.check_accuracy --fast
+
+      - name: Legato notes (clean stem)
+        run: .venv/bin/python -m tests.check_legato
+
+  web:
+    name: Web app build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+    env:
+      NG_CLI_ANALYTICS: "false"
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - run: npm ci
+
+      # Production build: compiles every template and type-checks with strict TypeScript.
+      - run: npx ng build

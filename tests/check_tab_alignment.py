@@ -19,6 +19,18 @@ from tests.synth_song import SR, bass_line, render
 from tests.synth_tab import write_riff_tab
 
 
+# Pass marks, a little under today's results (98-100%), so a regression exits non-zero (CI relies on it).
+PASS_WITHIN_50MS = 0.95
+PASS_PITCH = 0.95
+
+
+def require(err: np.ndarray, pitch_ok: float, label: str) -> None:
+    within = float(np.mean(np.abs(err) < 0.05)) if len(err) else 0.0   # no notes counts as a fail, not NaN
+    if within < PASS_WITHIN_50MS or pitch_ok < PASS_PITCH:
+        raise SystemExit(f"FAIL {label}: {within:.0%} within 50 ms (need {PASS_WITHIN_50MS:.0%}), "
+                         f"pitch {pitch_ok:.0%} (need {PASS_PITCH:.0%})")
+
+
 def run_case(tmp: Path, tab: dict, bpm: float, detune: float = 0.0, lead_s: float = 0.0, label: str = "") -> None:
     truth = bass_line(bpm=bpm)
     for n in truth:
@@ -34,6 +46,7 @@ def run_case(tmp: Path, tab: dict, bpm: float, detune: float = 0.0, lead_s: floa
     print(f"{label:<28} median |err| {np.median(np.abs(err)) * 1000:5.1f} ms, "
           f"95th {np.percentile(np.abs(err), 95) * 1000:6.1f} ms, within 50 ms {np.mean(np.abs(err) < 0.05):.0%}, "
           f"pitch {pitch_ok:.0%}, tuning {out['tuning']['name']}, stats {out['stats']}")
+    require(err, pitch_ok, label)
 
 
 def main() -> None:
@@ -55,12 +68,14 @@ def main() -> None:
         wav = tmp / "bass_down.wav"
         sf.write(wav, bass, SR)
         out = align_tab_best(down, wav, len(bass) / SR)
+        assert len(out["notes"]) == len(truth), (len(out["notes"]), len(truth))
         err = np.array([e["t"] - n["t"] for e, n in zip(out["notes"], truth)])
         pitch_ok = np.mean([e["midi"] == n["midi"] for e, n in zip(out["notes"], truth)])
         print(f"{'half step down, 96 BPM':<28} median |err| {np.median(np.abs(err)) * 1000:5.1f} ms, "
               f"within 50 ms {np.mean(np.abs(err) < 0.05):.0%}, pitch {pitch_ok:.0%}, "
               f"tuning {out['tuning']['name']} {out['tuning']['names']}, frets kept "
               f"{all(e['fret'] == n['fret'] for e, n in zip(out['notes'], tab['notes']))}")
+        require(err, pitch_ok, "half step down, 96 BPM")
 
 
 if __name__ == "__main__":
