@@ -48,6 +48,14 @@ a **Retry** button. Analysing the same song again gives the same result: the sep
 *Hear*: full song, band without bass (play along), or bass only (hear the part).
 *Display → Sync* shifts the notes if they look early or late against what you hear.
 
+## Take the chart to a DAW
+
+**MIDI** on the practice page downloads the chart you're practising (the tab or the auto chart) as a
+`.mid` file. Its time 0 is the start of the recording and its tempo follows the detected beats, so in
+a DAW that imports the file's tempo map the notes line up with the song's audio and sit on the bar
+lines. Parts of a tab that fall outside the recording are left out. MIDI only knows pitches: strings and frets aren't in the file, every note is equally loud, and
+a bar of 7/8 is written as 7/4 (the chart doesn't say which note value a beat is).
+
 ## Play along with your bass
 
 Plug in a Rocksmith Real Tone cable (or any audio interface), pick it under **Bass input** and press
@@ -159,7 +167,8 @@ basslane/
 frontend/        Angular + TypeScript web app (built into frontend/dist)
   src/app/library/    song list, add a song, tab import
   src/app/practice/   practice page: engine.ts (canvas tab, fretboard, timeline, scoring),
-                      bass-input.ts (cable input + YIN pitch), video-window.ts (synced video)
+                      bass-input.ts (cable input + YIN pitch), video-window.ts (synced video),
+                      midi.ts (MIDI export)
 tests/           synthetic songs + accuracy, legato, tab alignment and text-tab checks;
                  compare_with_tab.py reports auto chart vs. imported tab per song
 data/songs/<id>/ source audio, mix/bass/backing wav, chart.json, meta.json (git-ignored)
@@ -176,7 +185,8 @@ cd frontend; npm start
 ```
 
 Code style is Prettier's (`frontend/.prettierrc`): `npm run format` tidies `src`, and CI fails a pull
-request whose files aren't formatted (`npm run format:check`).
+request whose files aren't formatted (`npm run format:check`). Unit tests are `*.spec.ts` files next
+to the code they test: `npm test` runs them with Vitest and reruns them as you edit.
 
 `npm start` serves the app with live reload on http://localhost:4200 and forwards `/api` and
 `/media` to the Python server on port 8790.
@@ -186,7 +196,7 @@ request whose files aren't formatted (`npm run format:check`).
 - **Phase 2 — play with your bass (in progress):** Rocksmith Real Tone cable input, tuner,
   level meter and hit/miss scoring are in the practice page; not yet tested with the real cable.
 - **Phase 3 — polish:** note editor, techniques (slides, hammer-ons), difficulty levels,
-  count-in, export to Guitar Pro / MIDI.
+  count-in, export to Guitar Pro.
 - **Phase 4 — optional desktop app** for lower monitoring latency (WASAPI exclusive / ASIO).
 
 YouTube's terms don't allow downloading, so keep this as a personal tool on your own machine.

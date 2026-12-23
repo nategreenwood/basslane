@@ -15,6 +15,7 @@ import { AudioKind, Chart, ChartSource, Song } from '../models';
 import { SongHeader } from '../song-header.service';
 import { BassInput } from './bass-input';
 import { PracticeEngine, Stats } from './engine';
+import { chartToMidi, midiFileName } from './midi';
 import { VideoWindow } from './video-window';
 
 const SPEEDS = [0.5, 0.6, 0.7, 0.8, 0.9, 1];
@@ -186,6 +187,19 @@ export class Practice implements AfterViewInit, OnDestroy {
 
   private get chart(): Chart | null {
     return this.engine?.chart ?? null;
+  }
+
+  /** Download the chart being practised as a MIDI file, for a DAW or notation program. */
+  protected exportMidi(): void {
+    const chart = this.chart;
+    if (!chart) return;
+    const url = URL.createObjectURL(new Blob([chartToMidi(chart)], { type: 'audio/midi' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = midiFileName(chart);
+    link.click();
+    // the download has the data once it starts; free it a little later rather than race it
+    setTimeout(() => URL.revokeObjectURL(url), 10_000);
   }
 
   // ---------- audio ----------

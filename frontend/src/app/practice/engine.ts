@@ -2,6 +2,7 @@
 import { noteName } from '../format';
 import { Chart, Note } from '../models';
 import { Detection } from './bass-input';
+import { barInfo } from './beats';
 
 const EARLY_S = 0.12; // a note counts if you play it this early...
 const LATE_S = 0.25; // ...or this late (longer notes allow up to 0.4 s)
@@ -91,13 +92,7 @@ export class PracticeEngine {
   }
 
   barInfo(beatIndex: number): { bar: number; beat: number } {
-    // charts from an imported tab carry the tab's own bar and beat numbers (time signatures, repeats)
-    const { beatBar, beatNum } = this.chart;
-    if (beatBar && beatNum && beatIndex >= 0 && beatIndex < beatBar.length)
-      return { bar: beatBar[beatIndex], beat: beatNum[beatIndex] };
-    const rel = beatIndex - this.chart.downbeatPhase;
-    const per = this.chart.beatsPerBar || 4;
-    return { bar: Math.floor(rel / per) + 1, beat: (((rel % per) + per) % per) + 1 };
+    return barInfo(this.chart, beatIndex);
   }
 
   // ---------- scoring ----------
