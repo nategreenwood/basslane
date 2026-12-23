@@ -74,5 +74,8 @@ jobs:
       - name: Formatting (Prettier)
         run: npm run format:check
 
+      - name: Unit tests (Vitest)
+        run: npx ng test --watch=false
+
       # Production build: compiles every template and type-checks with strict TypeScript.
       - run: npx ng build
